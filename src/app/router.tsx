@@ -31,6 +31,8 @@ export const router = createHashRouter([
       },
       {
         path: "photo-collage",
+        // Editor em tela cheia, como o Video Maker.
+        handle: { immersive: true },
         lazy: () => import("@/features/photo-collage").then((m) => ({ Component: m.PhotoCollagePage })),
       },
       {

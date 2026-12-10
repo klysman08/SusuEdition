@@ -28,6 +28,7 @@ import {
 } from "../timeline-edit";
 import { timelineUi } from "../timeline-ui";
 import { AudioLane } from "./AudioLane";
+import { TextLane } from "./TextLane";
 
 interface Props {
   timeline: TimelineResult;
@@ -41,6 +42,8 @@ interface Props {
   /** Duplo clique/toque (ou Enter) numa mídia: abre o recorte/ajustes dela. */
   onOpenItem: (mediaId: string) => void;
   onOpenMusic: () => void;
+  /** Toque num texto da faixa: seleciona e abre a ferramenta "Texto". */
+  onOpenText: (textId: string) => void;
 }
 
 type Drag =
@@ -165,6 +168,7 @@ export function Timeline({
   onSeek,
   onOpenItem,
   onOpenMusic,
+  onOpenText,
 }: Props) {
   const { t } = useTranslation();
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -178,6 +182,7 @@ export function Timeline({
   const audioHeight = useStore(timelineUi, (s) => s.audioHeight);
   const analysis = useStore(videoMusicStore, (s) => (s.status === "ready" ? s.analysis : null));
   const minClipSec = useProject((s) => s.timeline.minClipSec);
+  const texts = useProject((s) => s.texts);
 
   const { segments } = timeline;
   const d = Math.max(0.001, timeline.durationSec);
@@ -438,6 +443,16 @@ export function Timeline({
             </>
           )}
         </div>
+
+        {texts.length > 0 && (
+          <TextLane
+            texts={texts}
+            pps={pps}
+            durationSec={timeline.durationSec}
+            snapPoints={() => [...beatTimes, timeRef.current].sort((a, b) => a - b)}
+            onOpenText={onOpenText}
+          />
+        )}
 
         {analysis && timeline.audio ? (
           <div className="relative cursor-pointer touch-none border-t border-border/60" style={{ height: audioHeight }}>

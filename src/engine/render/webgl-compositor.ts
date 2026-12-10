@@ -49,15 +49,26 @@ export interface FrameEffects {
   letterbox?: number;
 }
 
+/** Imagem transparente do tamanho do quadro posta por cima de tudo (textos). */
+export interface CompositorOverlay {
+  source: TexImageSource;
+  /** Muda quando o conteúdo muda: a textura só é reenviada nessa hora. */
+  version: number;
+}
+
 export interface Compositor {
   readonly size: Size;
   resize(size: Size): void;
-  /** `filter`: ajuste de cor aplicado ao quadro inteiro (passe final); `null` = sem filtro. */
+  /**
+   * `filter`: ajuste de cor aplicado ao quadro inteiro (passe final); `null` = sem filtro.
+   * `overlay`: camada transparente desenhada por último (não recebe filtro nem barras).
+   */
   draw(
     layers: readonly CompositorLayer[],
     background: FitBackground,
     filter?: FilterAdjust | null,
     effects?: FrameEffects | null,
+    overlay?: CompositorOverlay | null,
   ): void;
   /** Libera texturas de chaves que não estão em `keep`. */
   retain(keep: ReadonlySet<string>): void;
@@ -101,9 +112,15 @@ uniform float u_dim;
 uniform int u_radius;
 uniform vec2 u_tap;
 uniform bool u_filter;
+uniform bool u_rgba;
 ${FILTER_GLSL}
 out vec4 o;
 void main() {
+  // Camada transparente (alfa pré-multiplicado no envio da textura).
+  if (u_rgba) {
+    o = texture(u_tex, v_uv) * u_alpha;
+    return;
+  }
   vec3 c;
   if (u_radius == 0) {
     c = texture(u_tex, v_uv).rgb;
@@ -191,6 +208,7 @@ export function createWebGLCompositor(
     radius: u("u_radius"),
     tap: u("u_tap"),
     filter: u("u_filter"),
+    rgba: u("u_rgba"),
     fAspect: u("u_fAspect"),
   };
   const UF = Object.fromEntries(FILTER_KEYS.map((k) => [k, u(FILTER_UNIFORMS[k])])) as Record<
@@ -243,6 +261,7 @@ export function createWebGLCompositor(
   /** Quadro completo antes do filtro (só existe enquanto há filtro ativo). */
   let frameTarget: Target | null = null;
   const textures = new Map<string, { tex: WebGLTexture; uploaded: TexImageSource | null }>();
+  let overlayTex: { tex: WebGLTexture; version: number; source: TexImageSource | null } | null = null;
 
   const ensureTargets = () => {
     if (!layerTarget || layerTarget.size.width !== size.width || layerTarget.size.height !== size.height) {
@@ -405,6 +424,24 @@ export function createWebGLCompositor(
     quad(tex, rect, { rot, filter, crop, angle: layer.motion?.rotation });
   };
 
+  /** Textos por cima do quadro pronto, com mistura por alfa. */
+  const drawOverlay = (overlay: CompositorOverlay | null | undefined) => {
+    if (!overlay) return;
+    if (!overlayTex) overlayTex = { tex: newTexture(), version: -1, source: null };
+    gl.bindTexture(gl.TEXTURE_2D, overlayTex.tex);
+    if (overlayTex.version !== overlay.version || overlayTex.source !== overlay.source) {
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, overlay.source);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      overlayTex.version = overlay.version;
+      overlayTex.source = overlay.source;
+    }
+    bindTarget(screen());
+    gl.uniform1i(U.rgba, 1);
+    quad(overlayTex.tex, { x: 0, y: 0, w: size.width, h: size.height }, {});
+    gl.uniform1i(U.rgba, 0);
+  };
+
   return {
     get size() {
       return size;
@@ -415,7 +452,7 @@ export function createWebGLCompositor(
       canvas.height = next.height;
       size = { ...next };
     },
-    draw(layers, background, filter, effects) {
+    draw(layers, background, filter, effects, overlay) {
       if (gl.isContextLost()) return;
       ensureTargets();
       const [first, second] = layers;
@@ -423,6 +460,7 @@ export function createWebGLCompositor(
         bindTarget(screen());
         gl.clearColor(0, 0, 0, 1);
         gl.clear(gl.COLOR_BUFFER_BIT);
+        drawOverlay(overlay);
         return;
       }
       // Com filtro, o quadro é montado num framebuffer e passa pelo shader de cor no fim.
@@ -467,6 +505,7 @@ export function createWebGLCompositor(
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.disable(gl.SCISSOR_TEST);
       }
+      drawOverlay(overlay);
     },
     retain(keep) {
       for (const [key, entry] of textures) {
@@ -483,6 +522,7 @@ export function createWebGLCompositor(
       freeTarget(fromTarget);
       freeTarget(blurTarget);
       freeTarget(frameTarget);
+      if (overlayTex) gl.deleteTexture(overlayTex.tex);
       gl.deleteBuffer(vbo);
       gl.deleteVertexArray(vao);
       gl.deleteProgram(prog);

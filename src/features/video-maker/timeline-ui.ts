@@ -6,8 +6,11 @@ export interface TimelineUiState {
   audioHeight: number;
   /** 1 = o vídeo inteiro cabe na largura. */
   zoom: number;
+  /** Repetir a prévia ao chegar no fim. */
+  loop: boolean;
   setAudioHeight: (px: number) => void;
   setZoom: (zoom: number) => void;
+  setLoop: (loop: boolean) => void;
 }
 
 export const AUDIO_HEIGHT = { min: 24, max: 220, default: 56 } as const;
@@ -16,28 +19,38 @@ const KEY = "susu.timelineUi";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-function load(): { audioHeight: number; zoom: number } {
+type Saved = Pick<TimelineUiState, "audioHeight" | "loop">;
+
+function load(): Saved & { zoom: number } {
+  const out = { audioHeight: AUDIO_HEIGHT.default as number, loop: false, zoom: 1 };
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as { audioHeight?: unknown };
-    if (typeof raw.audioHeight === "number") {
-      return { audioHeight: clamp(raw.audioHeight, AUDIO_HEIGHT.min, AUDIO_HEIGHT.max), zoom: 1 };
-    }
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as { audioHeight?: unknown; loop?: unknown };
+    if (typeof raw.audioHeight === "number")
+      out.audioHeight = clamp(raw.audioHeight, AUDIO_HEIGHT.min, AUDIO_HEIGHT.max);
+    if (typeof raw.loop === "boolean") out.loop = raw.loop;
   } catch {
     // preferências ilegíveis: usa o padrão
   }
-  return { audioHeight: AUDIO_HEIGHT.default, zoom: 1 };
+  return out;
 }
 
-export const timelineUi = createStore<TimelineUiState>()((set) => ({
+function save(state: Saved) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ audioHeight: state.audioHeight, loop: state.loop }));
+  } catch {
+    // sem armazenamento: vale só para esta sessão
+  }
+}
+
+export const timelineUi = createStore<TimelineUiState>()((set, get) => ({
   ...load(),
   setAudioHeight: (px) => {
-    const audioHeight = Math.round(clamp(px, AUDIO_HEIGHT.min, AUDIO_HEIGHT.max));
-    set({ audioHeight });
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ audioHeight }));
-    } catch {
-      // sem armazenamento: vale só para esta sessão
-    }
+    set({ audioHeight: Math.round(clamp(px, AUDIO_HEIGHT.min, AUDIO_HEIGHT.max)) });
+    save(get());
   },
   setZoom: (zoom) => set({ zoom: clamp(zoom, ZOOM.min, ZOOM.max) }),
+  setLoop: (loop) => {
+    set({ loop });
+    save(get());
+  },
 }));

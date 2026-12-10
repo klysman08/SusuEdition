@@ -39,6 +39,7 @@
     "tools": {
       "media": "Media",
       "music": "Music",
+      "text": "Text",
       "timing": "Rhythm",
       "audio": "Audio",
       "filters": "Filters",
@@ -48,6 +49,7 @@
     "toolTitles": {
       "media": "Media",
       "music": "Music",
+      "text": "Text",
       "timing": "Rhythm & timing",
       "audio": "Audio",
       "filters": "Filters",
@@ -65,6 +67,10 @@
         "title": "Photos",
         "description": "Select the photos for your collage."
       },
+      "format": {
+        "title": "Format",
+        "description": "Shape of the final image."
+      },
       "layout": {
         "title": "Layout",
         "description": "Aspect ratio, grid and position of each photo."
@@ -81,7 +87,12 @@
         "title": "Export",
         "description": "High-resolution PNG or JPEG."
       }
-    }
+    },
+    "exit": "Leave collage",
+    "toolbar": "Collage tools",
+    "next": "Next: {{tool}}",
+    "summary_one": "{{count}} photo · {{aspect}}",
+    "summary_other": "{{count}} photos · {{aspect}}"
   },
   "settings": {
     "title": "Settings",
@@ -351,7 +362,10 @@
     "restart": "Back to start",
     "onBeat": "{{snapped}}/{{cuts}} on beat",
     "focus": "Expand preview",
-    "exitFocus": "Show tools"
+    "exitFocus": "Show tools",
+    "loop": "Loop",
+    "loopOn": "Loop on: the preview starts over",
+    "loopOff": "Loop the preview at the end"
   },
   "item": {
     "title": "Item settings",
@@ -739,5 +753,66 @@
         "description": "Spins, bounces and shakes, with the picture pulsing on every beat."
       }
     }
+  },
+  "text": {
+    "listTitle": "Texts",
+    "add": "Add",
+    "addFirst": "Add a text at the playhead",
+    "empty": "Titles, captions and callouts on top of the video.",
+    "untitled": "(no text)",
+    "allShort": "whole video",
+    "placeholder": "Your text",
+    "contentTitle": "Text",
+    "duplicate": "Duplicate text",
+    "delete": "Delete text",
+    "timeTitle": "Timing",
+    "wholeVideo": "Whole video",
+    "wholeVideoHint": "The text shows from start to end and follows changes in the video length.",
+    "startHere": "Start at playhead",
+    "endHere": "End at playhead",
+    "duration": "Length",
+    "timelineHint": "Tip: drag the text on the timeline to move it; its edges change start and end.",
+    "styleTitle": "Style",
+    "font": "Font",
+    "bold": "Bold",
+    "size": "Size",
+    "color": "Color",
+    "effect": "Highlight",
+    "accent": "Highlight color",
+    "fonts": {
+      "sans": "Modern",
+      "serif": "Classic",
+      "display": "Impact",
+      "mono": "Typewriter",
+      "hand": "Handwritten"
+    },
+    "styles": {
+      "plain": "None",
+      "shadow": "Shadow",
+      "outline": "Outline",
+      "box": "Box"
+    },
+    "positionTitle": "Position",
+    "dragHint": "Drag the text on the preview to place it.",
+    "positions": {
+      "top": "Top",
+      "middle": "Center",
+      "bottom": "Bottom"
+    },
+    "align": "Alignment",
+    "aligns": {
+      "left": "Align left",
+      "center": "Center",
+      "right": "Align right"
+    },
+    "animationTitle": "Animation",
+    "animations": {
+      "none": "None",
+      "fade": "Fade",
+      "rise": "Rise",
+      "pop": "Pop",
+      "typewriter": "Type"
+    },
+    "laneLabel": "Texts on the timeline"
   }
 }

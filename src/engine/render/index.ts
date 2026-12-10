@@ -6,6 +6,13 @@ export * from "./crop";
 export * from "./effects";
 export * from "./fit";
 export * from "./schedule";
-export { createWebGLCompositor, type Compositor, type CompositorLayer, type FrameEffects } from "./webgl-compositor";
+export {
+  createWebGLCompositor,
+  type Compositor,
+  type CompositorLayer,
+  type CompositorOverlay,
+  type FrameEffects,
+} from "./webgl-compositor";
+export * from "./text";
 export * from "./filters";
 export * from "./motion";

@@ -2,6 +2,7 @@ import type { AudioMix } from "../audio/mix";
 import type { ProbeSource } from "../decode/probe-protocol";
 import type { VideoEffects } from "../render/effects";
 import type { FilterAdjust } from "../render/filters";
+import type { TextOverlay } from "../render/text";
 import type { AudioPlan, TimelineSegment } from "../timeline";
 import type { Beat, FitBackground, FitMode, Size } from "../types";
 import type { ResolvedExport } from "./plan";
@@ -29,6 +30,8 @@ export interface ExportJob {
   /** Batidas da música em tempo de timeline, em ordem (para o pulso na batida). */
   beats: Beat[];
   mix: AudioMix;
+  /** Textos sobre o vídeo. */
+  texts: TextOverlay[];
   /** Configuração desejada primeiro, depois alternativas menores (fallback). */
   candidates: ResolvedExport[];
 }

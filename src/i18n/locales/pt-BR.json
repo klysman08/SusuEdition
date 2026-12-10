@@ -39,6 +39,7 @@
     "tools": {
       "media": "Mídias",
       "music": "Música",
+      "text": "Texto",
       "timing": "Ritmo",
       "audio": "Áudio",
       "filters": "Filtros",
@@ -48,6 +49,7 @@
     "toolTitles": {
       "media": "Mídias",
       "music": "Música",
+      "text": "Texto",
       "timing": "Ritmo e tempo",
       "audio": "Áudio",
       "filters": "Filtros",
@@ -65,6 +67,10 @@
         "title": "Fotos",
         "description": "Selecione as fotos da colagem."
       },
+      "format": {
+        "title": "Formato",
+        "description": "Proporção da imagem final."
+      },
       "layout": {
         "title": "Layout",
         "description": "Aspect ratio, grade e posição de cada foto."
@@ -81,7 +87,12 @@
         "title": "Exportar",
         "description": "PNG ou JPEG em alta resolução."
       }
-    }
+    },
+    "exit": "Sair da colagem",
+    "toolbar": "Ferramentas da colagem",
+    "next": "Próximo: {{tool}}",
+    "summary_one": "{{count}} foto · {{aspect}}",
+    "summary_other": "{{count}} fotos · {{aspect}}"
   },
   "settings": {
     "title": "Ajustes",
@@ -351,7 +362,10 @@
     "restart": "Voltar ao início",
     "onBeat": "{{snapped}}/{{cuts}} na batida",
     "focus": "Ampliar a prévia",
-    "exitFocus": "Mostrar ferramentas"
+    "exitFocus": "Mostrar ferramentas",
+    "loop": "Repetir",
+    "loopOn": "Repetição ligada: a prévia volta ao início",
+    "loopOff": "Repetir a prévia ao chegar no fim"
   },
   "item": {
     "title": "Ajustes da mídia",
@@ -739,5 +753,66 @@
         "description": "Giros, saltos e tremores, com a imagem pulsando em cada batida."
       }
     }
+  },
+  "text": {
+    "listTitle": "Textos",
+    "add": "Adicionar",
+    "addFirst": "Adicionar um texto no cursor",
+    "empty": "Títulos, legendas e chamadas por cima do vídeo.",
+    "untitled": "(sem texto)",
+    "allShort": "vídeo todo",
+    "placeholder": "Seu texto",
+    "contentTitle": "Texto",
+    "duplicate": "Duplicar texto",
+    "delete": "Excluir texto",
+    "timeTitle": "Tempo",
+    "wholeVideo": "Vídeo todo",
+    "wholeVideoHint": "O texto aparece do início ao fim e acompanha mudanças na duração do vídeo.",
+    "startHere": "Começa no cursor",
+    "endHere": "Termina no cursor",
+    "duration": "Duração",
+    "timelineHint": "Dica: arraste o texto na faixa do tempo para movê-lo; as pontas mudam início e fim.",
+    "styleTitle": "Estilo",
+    "font": "Fonte",
+    "bold": "Negrito",
+    "size": "Tamanho",
+    "color": "Cor",
+    "effect": "Destaque",
+    "accent": "Cor do destaque",
+    "fonts": {
+      "sans": "Moderna",
+      "serif": "Clássica",
+      "display": "Impacto",
+      "mono": "Máquina",
+      "hand": "Manuscrita"
+    },
+    "styles": {
+      "plain": "Nenhum",
+      "shadow": "Sombra",
+      "outline": "Contorno",
+      "box": "Caixa"
+    },
+    "positionTitle": "Posição",
+    "dragHint": "Arraste o texto na prévia para posicionar.",
+    "positions": {
+      "top": "Topo",
+      "middle": "Centro",
+      "bottom": "Base"
+    },
+    "align": "Alinhamento",
+    "aligns": {
+      "left": "Alinhar à esquerda",
+      "center": "Centralizar",
+      "right": "Alinhar à direita"
+    },
+    "animationTitle": "Animação",
+    "animations": {
+      "none": "Nenhuma",
+      "fade": "Surgir",
+      "rise": "Subir",
+      "pop": "Saltar",
+      "typewriter": "Digitar"
+    },
+    "laneLabel": "Textos na faixa do tempo"
   }
 }

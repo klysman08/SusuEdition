@@ -6,11 +6,13 @@ import {
   layersAt,
   lookFilter,
   motionTransform,
+  TextLayerRenderer,
   upcomingSegments,
   withPulse,
   type Compositor,
   type CompositorLayer,
   type FilterAdjust,
+  type TextOverlay,
   type VideoEffects,
 } from "@/engine/render";
 import type { AudioPlan, TimelineSegment } from "@/engine/timeline";
@@ -44,6 +46,8 @@ export interface PreviewInput {
   /** Batidas da música em tempo de timeline, em ordem (para o pulso na batida). */
   beats: readonly Beat[];
   mix: AudioMix;
+  /** Textos sobre o vídeo. */
+  texts: readonly TextOverlay[];
 }
 
 export interface PlayerState {
@@ -71,6 +75,7 @@ export class PreviewPlayer {
   private videos: VideoPool;
   private music: HTMLAudioElement;
   private sfx = new SfxPlayer();
+  private textLayer = new TextLayerRenderer();
   private input: PreviewInput | null = null;
   private time = 0;
   private playing = false;
@@ -80,6 +85,8 @@ export class PreviewPlayer {
   private lastEmit = 0;
   /** Continua redesenhando até este instante (quadros de vídeo chegando após uma busca). */
   private settleUntil = 0;
+  /** Ao chegar no fim, volta ao início e continua tocando. */
+  private looping = false;
   private listeners = new Set<(s: PlayerState) => void>();
 
   constructor(canvas: HTMLCanvasElement) {
@@ -114,6 +121,10 @@ export class PreviewPlayer {
     this.sfx.setSegments(input.segments, this.time);
     this.settle();
     this.emit(true);
+  }
+
+  setLoop(loop: boolean): void {
+    this.looping = loop;
   }
 
   resize(size: Size): void {
@@ -202,8 +213,11 @@ export class PreviewPlayer {
     if (this.playing) {
       this.time = this.timeStart + (performance.now() - this.wallStart) / 1000;
       if (this.time >= input.durationSec) {
-        this.time = input.durationSec;
-        this.pause();
+        if (this.looping && input.durationSec > 0.05) this.restart();
+        else {
+          this.time = input.durationSec;
+          this.pause();
+        }
       }
     }
 
@@ -211,6 +225,17 @@ export class PreviewPlayer {
     this.emit();
     if (this.playing || performance.now() < this.settleUntil) this.invalidate();
   };
+
+  /** Repetição: volta ao início sem parar (música, vídeos e efeitos sonoros juntos). */
+  private restart(): void {
+    this.time = 0;
+    this.timeStart = 0;
+    this.wallStart = performance.now();
+    this.syncMusic(true);
+    this.sfx.stop();
+    this.sfx.rewind(0);
+    this.emit(true);
+  }
 
   private imageTarget(): Size {
     const { width, height } = this.compositor.size;
@@ -305,7 +330,9 @@ export class PreviewPlayer {
     }
 
     this.videos.pauseExcept(activeIds);
-    this.compositor.draw(drawn, input.background, input.filter, input.effects);
+    // Pausada: textos inteiros (sem animação) para editar vendo o resultado.
+    const overlay = this.textLayer.render(input.texts, t, input.durationSec, this.compositor.size, !this.playing);
+    this.compositor.draw(drawn, input.background, input.filter, input.effects, overlay);
     this.compositor.retain(new Set(drawn.map((d) => d.key)));
 
     // Música: volume com fade-out e ducking; corrige deriva do relógio.

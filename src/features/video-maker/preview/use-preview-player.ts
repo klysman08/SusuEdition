@@ -6,6 +6,7 @@ import type { RhythmBeat, TimelineResult } from "@/engine/timeline";
 import { getMediaBackend, type MediaBackend } from "@/platform/media";
 
 import { useProject, useRhythm } from "../hooks";
+import { timelineUi } from "../timeline-ui";
 import { videoMediaStore, videoMusicStore } from "../store";
 import { timelineBeats } from "../timeline-input";
 import { PreviewPlayer, type PlayerState, type PreviewMedia } from "./preview-player";
@@ -50,6 +51,7 @@ export function usePreviewPlayer(
   const background = useProject((s) => s.background);
   const mix = useProject((s) => s.mix);
   const effects = useProject((s) => s.effects);
+  const texts = useProject((s) => s.texts);
   const filterSettings = useProject((s) => s.filter);
   const filter = useMemo(() => {
     const resolved = resolveFilter(filterSettings);
@@ -141,8 +143,12 @@ export function usePreviewPlayer(
       effects,
       beats: pulseBeats,
       mix,
+      texts,
     });
-  }, [player, timeline, media, musicUrl, fit, background, filter, effects, pulseBeats, mix]);
+  }, [player, timeline, media, musicUrl, fit, background, filter, effects, pulseBeats, mix, texts]);
+
+  const loop = useStore(timelineUi, (s) => s.loop);
+  useEffect(() => player?.setLoop(loop), [player, loop]);
 
   // Pausa ao sair do editor.
   useEffect(() => () => player?.pause(), [player]);

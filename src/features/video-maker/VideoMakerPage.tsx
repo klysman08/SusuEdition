@@ -1,5 +1,5 @@
 import { AnimateIcon } from "@animate-ui/react/icons";
-import { Loader2 } from "lucide-react";
+import { Loader2, Type } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -8,7 +8,6 @@ import { useStore } from "zustand";
 
 import type { AnimatedIcon } from "@/app/navigation";
 import { Activity } from "@/components/animate-ui/icons/activity";
-import { ArrowLeft } from "@/components/animate-ui/icons/arrow-left";
 import { Download } from "@/components/animate-ui/icons/download";
 import { Image } from "@/components/animate-ui/icons/image";
 import { Music } from "@/components/animate-ui/icons/music";
@@ -18,14 +17,13 @@ import { Save } from "@/components/animate-ui/icons/save";
 import { Sparkles } from "@/components/animate-ui/icons/sparkles";
 import { Undo2 } from "@/components/animate-ui/icons/undo-2";
 import { Volume2 } from "@/components/animate-ui/icons/volume-2";
-import { X } from "@/components/animate-ui/icons/x";
-import { WindowControls } from "@/components/common/WindowControls";
+import { EditorPanel, EditorToolbar, EditorTopBar } from "@/components/common/EditorShell";
 import { Button } from "@/components/ui/button";
 import { MediaLibrary } from "@/features/media-library";
 import { MusicPanel } from "@/features/music";
 import { isTemplateId } from "@/features/templates/catalog";
 import { formatTime } from "@/lib/format";
-import { ScrollContainerContext } from "@/lib/scroll-container";
+import { isWideScreen } from "@/lib/screen";
 import { cn } from "@/lib/utils";
 import { dragRegion } from "@/platform/window";
 
@@ -35,6 +33,7 @@ import { FiltersPanel } from "./components/FiltersPanel";
 import { FormatPanel } from "./components/FormatPanel";
 import { ItemSheet } from "./components/ItemSheet";
 import { TemplateBanner } from "./components/TemplateBanner";
+import { TextPanel } from "./components/TextPanel";
 import { TimingPanel } from "./components/TimingPanel";
 import { TrimDialog } from "./components/TrimDialog";
 import { splitClipAt } from "./clip-actions";
@@ -47,13 +46,15 @@ import { projectSession, saveNow } from "./project-session";
 import { ProjectList } from "./projects/ProjectList";
 import { ProjectMenu } from "./projects/ProjectMenu";
 import { videoMediaStore, videoMusicStore, videoProjectStore } from "./store";
+import { selectText, textUi } from "./text-actions";
 
-type ToolId = "media" | "music" | "timing" | "audio" | "filters" | "format" | "export";
+type ToolId = "media" | "music" | "text" | "timing" | "audio" | "filters" | "format" | "export";
 
 /** Ferramentas da barra inferior ("export" fica no topo, como botão principal). */
 const TOOLS: { id: Exclude<ToolId, "export">; icon: AnimatedIcon }[] = [
   { id: "media", icon: Image },
   { id: "music", icon: Music },
+  { id: "text", icon: Type },
   { id: "timing", icon: Activity },
   { id: "audio", icon: Volume2 },
   { id: "filters", icon: Sparkles },
@@ -67,33 +68,12 @@ const TYPING = "input, textarea, select, [contenteditable=true], [role=dialog], 
 const SPACE_OWNERS =
   "input, textarea, select, button, a, [role=slider], [role=radio], [role=switch], [role=dialog], [role=menu], [contenteditable=true]";
 
-const isWideScreen = () => typeof matchMedia === "function" && matchMedia("(min-width: 1024px)").matches;
-
-/**
- * Barra do editor. No Windows ela também é a alça da janela (o espaço vazio arrasta,
- * duplo clique maximiza) e termina nos controles da janela.
- */
+/** Projeto vazio: o convite para adicionar mídias e os projetos salvos para continuar. */
 function TopBar({ children }: { children?: ReactNode }) {
   const { t } = useTranslation();
-  const drag = dragRegion();
-  return (
-    <header {...drag} className="flex shrink-0 border-b bg-card pt-safe">
-      <div {...drag} className="flex h-12 min-w-0 flex-1 items-center gap-1 pr-2 pl-1 sm:gap-1.5 sm:pr-3 md:pl-3">
-        <AnimateIcon animateOnHover asChild>
-          <Button asChild variant="ghost" size="icon" className="md:hidden">
-            <Link to="/" aria-label={t("videoMaker.exit")}>
-              <ArrowLeft />
-            </Link>
-          </Button>
-        </AnimateIcon>
-        {children}
-      </div>
-      <WindowControls className="h-12 border-l border-border/60" />
-    </header>
-  );
+  return <EditorTopBar exitLabel={t("videoMaker.exit")}>{children}</EditorTopBar>;
 }
 
-/** Projeto vazio: o convite para adicionar mídias e os projetos salvos para continuar. */
 function StartScreen() {
   const { t } = useTranslation();
   const loading = useStore(projectSession, (s) => s.status === "loading");
@@ -167,7 +147,9 @@ function Editor() {
       s.effects.beatPulse > 0,
   );
   const templateId = useProject((s) => s.templateId);
-  const panelRef = useRef<HTMLDivElement>(null);
+  const hasTexts = useProject((s) => s.texts.length > 0);
+  const selectedTextId = useStore(textUi, (s) => s.selectedId);
+  const movableText = useProject((s) => s.texts.find((x) => x.id === selectedTextId) ?? null);
   const { player } = preview;
   // A mídia selecionada some da seleção se sair do vídeo (removida ou sem tempo).
   const selectedId = picked && timeline.segments.some((s) => s.mediaId === picked) ? picked : null;
@@ -274,9 +256,22 @@ function Editor() {
     [openTrim, openSettings],
   );
 
+  const openText = useCallback((id: string) => {
+    selectText(id);
+    setFocus(false);
+    setTool("text");
+  }, []);
+
   const panels: Record<ToolId, ReactNode> = {
     media: <MediaLibrary store={videoMediaStore} onOpenItem={openSettings} embedded />,
     music: <MusicPanel store={videoMusicStore} />,
+    text: (
+      <TextPanel
+        durationSec={timeline.durationSec}
+        getTime={() => player?.state.timeSec ?? 0}
+        onSeek={(v) => player?.seek(v)}
+      />
+    ),
     timing: <TimingPanel timeline={timeline} onGoToMusic={() => setTool("music")} />,
     audio: <AudioPanel />,
     filters: <FiltersPanel />,
@@ -373,6 +368,7 @@ function Editor() {
             boxRef={boxRef}
             focus={focus}
             onToggleFocus={() => setFocus((f) => !f)}
+            movableText={tool === "text" && !focus ? movableText : null}
           />
           <TimelineDock
             preview={preview}
@@ -387,84 +383,34 @@ function Editor() {
               setFocus(false);
               setTool("music");
             }}
+            onOpenText={openText}
           />
         </div>
 
         {tool && !focus && (
-          <aside
-            aria-label={t(`videoMaker.toolTitles.${tool}`)}
-            className="flex max-h-[38dvh] min-h-0 shrink flex-col border-t bg-background lg:max-h-none lg:w-[380px] lg:shrink-0 lg:border-t-0 lg:border-l xl:w-[420px]"
+          <EditorPanel
+            title={t(`videoMaker.toolTitles.${tool}`)}
+            panelKey={tool}
+            closeLabel={t("videoMaker.closePanel")}
+            onClose={() => setTool(null)}
           >
-            <button
-              type="button"
-              aria-label={t("videoMaker.closePanel")}
-              onClick={() => setTool(null)}
-              className="flex h-5 shrink-0 items-center justify-center outline-none focus-visible:bg-accent lg:hidden"
-            >
-              <span className="h-1 w-9 rounded-full bg-border" />
-            </button>
-            <header className="hidden h-11 shrink-0 items-center justify-between border-b pr-2 pl-4 lg:flex">
-              <h2 className="text-sm font-semibold">{t(`videoMaker.toolTitles.${tool}`)}</h2>
-              <AnimateIcon animateOnHover asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("videoMaker.closePanel")}
-                  onClick={() => setTool(null)}
-                >
-                  <X />
-                </Button>
-              </AnimateIcon>
-            </header>
-            <ScrollContainerContext value={panelRef}>
-              <div
-                key={tool}
-                ref={panelRef}
-                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3 sm:px-4 sm:pb-4 lg:pt-4"
-              >
-                {panels[tool]}
-              </div>
-            </ScrollContainerContext>
-          </aside>
+            {panels[tool]}
+          </EditorPanel>
         )}
       </div>
 
       {!focus && (
-        <nav aria-label={t("videoMaker.toolbar")} className="shrink-0 border-t bg-card pb-safe">
-          <ul className="mx-auto flex max-w-2xl items-stretch px-1 sm:justify-center sm:gap-2">
-            {TOOLS.map(({ id, icon: Icon }) => {
-              const active = tool === id;
-              const dot = (id === "music" && hasMusic) || (id === "filters" && hasFilter);
-              return (
-                <li key={id} className="min-w-0 flex-1 sm:w-20 sm:flex-none">
-                  <AnimateIcon animateOnHover animateOnTap asChild>
-                    <button
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setTool(active ? null : id)}
-                      className="group flex h-12 w-full flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:text-foreground sm:h-15 sm:gap-1"
-                    >
-                      <span
-                        className={cn(
-                          "relative flex h-6 w-10 items-center justify-center rounded-full transition-colors sm:h-7 sm:w-12",
-                          active
-                            ? "bg-primary text-primary-foreground"
-                            : "bg-muted text-foreground group-hover:bg-accent-foreground/15",
-                        )}
-                      >
-                        <Icon className="size-4" aria-hidden />
-                        {dot && !active && (
-                          <span className="absolute top-0.5 right-1.5 size-1.5 rounded-full bg-primary" />
-                        )}
-                      </span>
-                      <span className="max-w-full truncate px-0.5">{t(`videoMaker.tools.${id}`)}</span>
-                    </button>
-                  </AnimateIcon>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
+        <EditorToolbar
+          label={t("videoMaker.toolbar")}
+          tools={TOOLS.map(({ id, icon }) => ({
+            id,
+            icon,
+            label: t(`videoMaker.tools.${id}`),
+            dot: (id === "music" && hasMusic) || (id === "filters" && hasFilter) || (id === "text" && hasTexts),
+          }))}
+          active={tool === "export" ? null : tool}
+          onSelect={setTool}
+        />
       )}
 
       <ItemSheet

@@ -1,78 +1,178 @@
-import { Download, Images, LayoutDashboard, Space, Wand2, type LucideIcon } from "lucide-react";
-import { useState } from "react";
+import { AnimateIcon } from "@animate-ui/react/icons";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useStore } from "zustand";
 
-import { PageHeader } from "@/components/common/PageHeader";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { AnimatedIcon } from "@/app/navigation";
+import { Download } from "@/components/animate-ui/icons/download";
+import { Image } from "@/components/animate-ui/icons/image";
+import { LayoutDashboard } from "@/components/animate-ui/icons/layout-dashboard";
+import { RectangleVertical } from "@/components/animate-ui/icons/rectangle-vertical";
+import { Sparkles } from "@/components/animate-ui/icons/sparkles";
+import { EditorPanel, EditorToolbar, EditorTopBar, NextToolButton } from "@/components/common/EditorShell";
+import { Button } from "@/components/ui/button";
 import { MediaLibrary } from "@/features/media-library";
+import { isWideScreen } from "@/lib/screen";
+import { dragRegion } from "@/platform/window";
 
 import { CollageCanvas } from "./components/CollageCanvas";
 import { FiltersPanel } from "./components/FiltersPanel";
+import { FormatPanel } from "./components/FormatPanel";
 import { LayoutPanel } from "./components/LayoutPanel";
 import { StylePanel } from "./components/StylePanel";
 import { CollageExportPanel } from "./export/CollageExportPanel";
+import { useCollage } from "./hooks";
 import { collageMediaStore } from "./store";
 
-type StepId = "photos" | "layout" | "spacing" | "filters" | "export";
+type ToolId = "photos" | "format" | "layout" | "spacing" | "filters" | "export";
 
-const STEPS: { id: StepId; icon: LucideIcon }[] = [
-  { id: "photos", icon: Images },
+/** Ferramentas da barra inferior, na ordem do fluxo ("export" fica no topo, como no vídeo). */
+const TOOLS: { id: Exclude<ToolId, "export">; icon: AnimatedIcon }[] = [
+  { id: "photos", icon: Image },
+  { id: "format", icon: RectangleVertical },
   { id: "layout", icon: LayoutDashboard },
-  { id: "spacing", icon: Space },
-  { id: "filters", icon: Wand2 },
-  { id: "export", icon: Download },
+  { id: "spacing", icon: SpacingIcon },
+  { id: "filters", icon: Sparkles },
 ];
 
-export function PhotoCollagePage() {
+/** Margens: um quadro dentro de outro. */
+function SpacingIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      className={className}
+    >
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <rect x="7.5" y="7.5" width="9" height="9" rx="1" strokeDasharray="2 2" />
+    </svg>
+  );
+}
+
+/** Próxima ferramenta do fluxo (depois de "Filtros" vem "Exportar"). */
+const NEXT: Record<Exclude<ToolId, "export">, ToolId> = {
+  photos: "format",
+  format: "layout",
+  layout: "spacing",
+  spacing: "filters",
+  filters: "export",
+};
+
+function TopBar({ children }: { children?: ReactNode }) {
   const { t } = useTranslation();
-  const [step, setStep] = useState<StepId>("photos");
-  const showPreview = step !== "photos";
+  return (
+    <EditorTopBar exitLabel={t("photoCollage.exit")}>
+      <h1 {...dragRegion()} className="truncate pl-2 text-sm font-semibold tracking-tight">
+        {t("photoCollage.title")}
+      </h1>
+      {children}
+    </EditorTopBar>
+  );
+}
+
+/** Sem fotos: o convite para escolher as fotos da colagem. */
+function StartScreen() {
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <TopBar>
+        <span {...dragRegion()} className="h-full flex-1" />
+      </TopBar>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-3xl px-4 py-4 sm:px-6 sm:py-6 md:py-10">
+          <MediaLibrary store={collageMediaStore} imagesOnly />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Editor da colagem, no mesmo formato do Video Maker: prévia no centro, a ferramenta
+ * aberta ao lado (telas largas) ou numa gaveta baixa (celular) e a barra de ferramentas
+ * no rodapé. Cada painel termina com um atalho para a próxima etapa.
+ */
+function Editor() {
+  const { t } = useTranslation();
+  const [tool, setTool] = useState<ToolId | null>(() => (isWideScreen() ? "layout" : null));
+  const count = useStore(collageMediaStore, (s) => s.order.length);
+  const aspect = useCollage((s) => s.aspect);
+  const hasFilter = useCollage(
+    (s) => s.filter.preset !== "none" || Object.values(s.filter.adjust).some((v) => v !== 0),
+  );
+  const hasSpacing = useCollage((s) => s.margin > 0 || s.spacing > 0 || s.radius > 0);
+
+  const panels: Record<ToolId, ReactNode> = {
+    photos: <MediaLibrary store={collageMediaStore} imagesOnly embedded />,
+    format: <FormatPanel />,
+    layout: <LayoutPanel />,
+    spacing: <StylePanel />,
+    filters: <FiltersPanel />,
+    export: <CollageExportPanel />,
+  };
+  const next = tool && tool !== "export" ? NEXT[tool] : null;
 
   return (
-    <>
-      <PageHeader title={t("photoCollage.title")} subtitle={t("photoCollage.subtitle")} />
-      <Tabs value={step} onValueChange={(v) => setStep(v as StepId)} className="gap-4">
-        <div className="-mx-4 [scrollbar-width:none] overflow-x-auto overflow-y-hidden px-4 sm:mx-0 sm:px-0">
-          <TabsList variant="line" className="w-max">
-            {STEPS.map(({ id, icon: Icon }, i) => (
-              <TabsTrigger key={id} value={id} className="gap-2 px-3">
-                <span className="text-xs text-muted-foreground tabular-nums">{i + 1}</span>
-                <Icon aria-hidden />
-                {t(`photoCollage.steps.${id}.title`)}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+    <div className="flex h-full min-h-0 flex-col">
+      <TopBar>
+        <p className="ml-1 shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground tabular-nums max-sm:hidden">
+          {t("photoCollage.summary", { count, aspect })}
+        </p>
+        <span {...dragRegion()} className="h-full flex-1" />
+        <AnimateIcon animateOnHover asChild>
+          <Button
+            size="sm"
+            variant={tool === "export" ? "secondary" : "default"}
+            aria-pressed={tool === "export"}
+            onClick={() => setTool((cur) => (cur === "export" ? null : "export"))}
+          >
+            <Download />
+            {t("photoCollage.steps.export.title")}
+          </Button>
+        </AnimateIcon>
+      </TopBar>
+
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div className="relative flex min-h-[34dvh] min-w-0 flex-1 flex-col bg-zinc-950 p-2 sm:p-4 lg:min-h-0">
+          <CollageCanvas fill onAddPhotos={() => setTool("photos")} />
         </div>
 
-        <div
-          className={
-            showPreview ? "grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(360px,520px)] xl:items-start" : ""
-          }
-        >
-          {showPreview && (
-            <div className="min-w-0 xl:sticky xl:top-4 xl:order-2">
-              <CollageCanvas onAddPhotos={() => setStep("photos")} />
-            </div>
-          )}
-          <div className="min-w-0">
-            <TabsContent value="photos">
-              <MediaLibrary store={collageMediaStore} imagesOnly />
-            </TabsContent>
-            <TabsContent value="layout">
-              <LayoutPanel />
-            </TabsContent>
-            <TabsContent value="spacing">
-              <StylePanel />
-            </TabsContent>
-            <TabsContent value="filters">
-              <FiltersPanel />
-            </TabsContent>
-            <TabsContent value="export">
-              <CollageExportPanel />
-            </TabsContent>
-          </div>
-        </div>
-      </Tabs>
-    </>
+        {tool && (
+          <EditorPanel
+            title={t(`photoCollage.steps.${tool}.title`)}
+            panelKey={tool}
+            closeLabel={t("videoMaker.closePanel")}
+            onClose={() => setTool(null)}
+          >
+            {panels[tool]}
+            {next && (
+              <NextToolButton
+                label={t("photoCollage.next", { tool: t(`photoCollage.steps.${next}.title`) })}
+                onClick={() => setTool(next)}
+              />
+            )}
+          </EditorPanel>
+        )}
+      </div>
+
+      <EditorToolbar
+        label={t("photoCollage.toolbar")}
+        tools={TOOLS.map(({ id, icon }) => ({
+          id,
+          icon,
+          label: t(`photoCollage.steps.${id}.title`),
+          dot: (id === "filters" && hasFilter) || (id === "spacing" && hasSpacing),
+        }))}
+        active={tool === "export" ? null : tool}
+        onSelect={setTool}
+      />
+    </div>
   );
+}
+
+export function PhotoCollagePage() {
+  const hasPhotos = useStore(collageMediaStore, (s) => s.order.length > 0);
+  return hasPhotos ? <Editor /> : <StartScreen />;
 }

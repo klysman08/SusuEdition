@@ -68,14 +68,22 @@ function fitBox(aspect: string, width: number, maxHeight: number): Size {
  * para reposicionar, pinça/roda/slider para zoom; segure e arraste (ou "Trocar")
  * para trocar duas fotos de célula.
  */
-export function CollageCanvas({ onAddPhotos }: { onAddPhotos: () => void }) {
+export function CollageCanvas({
+  onAddPhotos,
+  fill = false,
+}: {
+  onAddPhotos: () => void;
+  /** Ocupa a altura do contêiner (palco do editor) em vez de 62% da janela. */
+  fill?: boolean;
+}) {
   const { t } = useTranslation();
   const design = useCollageDesign();
   const photos = useCollagePhotos();
   const items = useStore(collageMediaStore, (s) => s.items);
   const pendingCount = useStore(collageMediaStore, (s) => s.progress.total - s.progress.done);
 
-  const wrapRef = useRef<HTMLDivElement>(null);
+  /** Elemento medido: muda quando a prévia troca entre "sem fotos" e a colagem. */
+  const [wrapEl, wrapRef] = useState<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const [avail, setAvail] = useState<Size>({ width: 0, height: 0 });
@@ -85,10 +93,13 @@ export function CollageCanvas({ onAddPhotos }: { onAddPhotos: () => void }) {
 
   // Área disponível: largura do contêiner e altura limitada pela janela.
   useLayoutEffect(() => {
-    const el = wrapRef.current;
+    const el = wrapEl;
     if (!el) return;
     const update = () =>
-      setAvail({ width: el.clientWidth, height: Math.max(240, Math.round(window.innerHeight * 0.62)) });
+      setAvail({
+        width: el.clientWidth,
+        height: fill ? Math.max(120, el.clientHeight) : Math.max(240, Math.round(window.innerHeight * 0.62)),
+      });
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
@@ -97,7 +108,7 @@ export function CollageCanvas({ onAddPhotos }: { onAddPhotos: () => void }) {
       ro.disconnect();
       window.removeEventListener("resize", update);
     };
-  }, []);
+  }, [fill, wrapEl]);
 
   const css = fitBox(design.aspect, avail.width, avail.height);
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -428,7 +439,7 @@ export function CollageCanvas({ onAddPhotos }: { onAddPhotos: () => void }) {
   // ---- UI -----------------------------------------------------------------
   if (photos.length === 0) {
     return (
-      <div ref={wrapRef} className="w-full">
+      <div ref={wrapRef} className={cn("w-full", fill && "flex min-h-0 flex-1 items-center justify-center")}>
         <div
           className="mx-auto flex flex-col items-center justify-center gap-4 rounded-xl border-2 border-dashed p-6 text-center"
           style={{ width: css.width || "100%", height: css.height || 320 }}
@@ -463,138 +474,155 @@ export function CollageCanvas({ onAddPhotos }: { onAddPhotos: () => void }) {
   });
   const zoom = sel ? cropOf(sel).zoom : 1;
 
-  return (
-    <div ref={wrapRef} className="w-full space-y-3">
-      <div className="relative mx-auto" style={{ width: css.width, height: css.height }}>
-        <canvas
-          ref={canvasRef}
-          width={size.width}
-          height={size.height}
-          className="absolute inset-0 size-full rounded-md shadow-sm ring-1 ring-border"
-        />
-        <div
-          ref={overlayRef}
-          role="application"
-          aria-label={t("collage.canvasLabel")}
-          tabIndex={0}
-          className={cn(
-            "absolute inset-0 touch-none rounded-md outline-none select-none focus-visible:ring-2 focus-visible:ring-ring",
-            dragging ? "cursor-grabbing" : sel ? "cursor-move" : "cursor-pointer",
-          )}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerCancel}
-          onContextMenu={(e) => e.preventDefault()}
-          onKeyDown={onKeyDown}
-        >
-          {fromCell && (
-            <div
-              className="pointer-events-none absolute animate-pulse ring-2 ring-amber-400 ring-offset-0"
-              style={box(fromCell)}
-            />
-          )}
-          {selCell && !dragging && (
-            <div
-              className="pointer-events-none absolute shadow-[0_0_0_9999px_rgb(0_0_0/0.12)] ring-2 ring-primary"
-              style={box(selCell)}
-            />
-          )}
-          {overCell && dragging && (
-            <div className="pointer-events-none absolute bg-primary/25 ring-2 ring-primary" style={box(overCell)} />
-          )}
-        </div>
-        {dragging && items[dragging.id]?.thumbUrl && (
-          <img
-            src={items[dragging.id]!.thumbUrl}
-            alt=""
-            className="pointer-events-none fixed z-50 size-16 -translate-x-1/2 -translate-y-1/2 rounded-lg object-cover opacity-90 shadow-xl ring-2 ring-primary"
-            style={{ left: dragging.x, top: dragging.y }}
+  const canvasBox = (
+    <div className="relative mx-auto" style={{ width: css.width, height: css.height }}>
+      <canvas
+        ref={canvasRef}
+        width={size.width}
+        height={size.height}
+        className="absolute inset-0 size-full rounded-md shadow-sm ring-1 ring-border"
+      />
+      <div
+        ref={overlayRef}
+        role="application"
+        aria-label={t("collage.canvasLabel")}
+        tabIndex={0}
+        className={cn(
+          "absolute inset-0 touch-none rounded-md outline-none select-none focus-visible:ring-2 focus-visible:ring-ring",
+          dragging ? "cursor-grabbing" : sel ? "cursor-move" : "cursor-pointer",
+        )}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
+        onContextMenu={(e) => e.preventDefault()}
+        onKeyDown={onKeyDown}
+      >
+        {fromCell && (
+          <div
+            className="pointer-events-none absolute animate-pulse ring-2 ring-amber-400 ring-offset-0"
+            style={box(fromCell)}
           />
         )}
+        {selCell && !dragging && (
+          <div
+            className="pointer-events-none absolute shadow-[0_0_0_9999px_rgb(0_0_0/0.12)] ring-2 ring-primary"
+            style={box(selCell)}
+          />
+        )}
+        {overCell && dragging && (
+          <div className="pointer-events-none absolute bg-primary/25 ring-2 ring-primary" style={box(overCell)} />
+        )}
       </div>
-
-      {sel ? (
-        <div className="mx-auto flex max-w-xl flex-wrap items-center gap-2 rounded-xl border bg-card p-2">
-          <div className="flex min-w-48 flex-1 items-center gap-2 px-1">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("collage.zoomOut")}
-              onClick={() => zoomTo(sel, zoom / 1.25)}
-              disabled={zoom <= 1.001}
-            >
-              <ZoomOut />
-            </Button>
-            <Slider
-              aria-label={t("collage.zoom")}
-              min={1}
-              max={MAX_ZOOM}
-              step={0.01}
-              value={[zoom]}
-              onValueChange={([v]) => v !== undefined && zoomTo(sel, v)}
-              className="flex-1"
-            />
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("collage.zoomIn")}
-              onClick={() => zoomTo(sel, zoom * 1.25)}
-              disabled={zoom >= MAX_ZOOM - 0.001}
-            >
-              <ZoomIn />
-            </Button>
-          </div>
-          <div className="flex items-center gap-1">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant={from === sel ? "secondary" : "ghost"}
-                  size="sm"
-                  aria-pressed={from === sel}
-                  onClick={() => setSwapFrom(from === sel ? null : sel)}
-                >
-                  <ArrowLeftRight />
-                  {t("collage.swap")}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{t("collage.swapHint")}</TooltipContent>
-            </Tooltip>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("collage.resetCrop")}
-              onClick={() => collageProjectStore.getState().setCrop(sel, null)}
-            >
-              <RotateCcw />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("collage.removePhoto")}
-              onClick={() => {
-                collageMediaStore.getState().remove([sel]);
-                collageProjectStore.getState().setCrop(sel, null);
-                setSelected(null);
-                void releaseMedia([sel]);
-              }}
-            >
-              <Trash2 />
-            </Button>
-            <Button variant="ghost" size="icon-sm" aria-label={t("collage.deselect")} onClick={() => setSelected(null)}>
-              <X />
-            </Button>
-          </div>
-          {from === sel && (
-            <p className="w-full px-2 pb-1 text-xs text-amber-600 dark:text-amber-400">{t("collage.swapPick")}</p>
-          )}
-        </div>
-      ) : (
-        <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground">
-          <Move className="size-3.5 shrink-0" aria-hidden />
-          {t("collage.hint")}
-        </p>
+      {dragging && items[dragging.id]?.thumbUrl && (
+        <img
+          src={items[dragging.id]!.thumbUrl}
+          alt=""
+          className="pointer-events-none fixed z-50 size-16 -translate-x-1/2 -translate-y-1/2 rounded-lg object-cover opacity-90 shadow-xl ring-2 ring-primary"
+          style={{ left: dragging.x, top: dragging.y }}
+        />
       )}
+    </div>
+  );
+
+  const controls = sel ? (
+    <div className="mx-auto flex max-w-xl flex-wrap items-center gap-2 rounded-xl border bg-card p-2">
+      <div className="flex min-w-48 flex-1 items-center gap-2 px-1">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("collage.zoomOut")}
+          onClick={() => zoomTo(sel, zoom / 1.25)}
+          disabled={zoom <= 1.001}
+        >
+          <ZoomOut />
+        </Button>
+        <Slider
+          aria-label={t("collage.zoom")}
+          min={1}
+          max={MAX_ZOOM}
+          step={0.01}
+          value={[zoom]}
+          onValueChange={([v]) => v !== undefined && zoomTo(sel, v)}
+          className="flex-1"
+        />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("collage.zoomIn")}
+          onClick={() => zoomTo(sel, zoom * 1.25)}
+          disabled={zoom >= MAX_ZOOM - 0.001}
+        >
+          <ZoomIn />
+        </Button>
+      </div>
+      <div className="flex items-center gap-1">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant={from === sel ? "secondary" : "ghost"}
+              size="sm"
+              aria-pressed={from === sel}
+              onClick={() => setSwapFrom(from === sel ? null : sel)}
+            >
+              <ArrowLeftRight />
+              {t("collage.swap")}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t("collage.swapHint")}</TooltipContent>
+        </Tooltip>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("collage.resetCrop")}
+          onClick={() => collageProjectStore.getState().setCrop(sel, null)}
+        >
+          <RotateCcw />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("collage.removePhoto")}
+          onClick={() => {
+            collageMediaStore.getState().remove([sel]);
+            collageProjectStore.getState().setCrop(sel, null);
+            setSelected(null);
+            void releaseMedia([sel]);
+          }}
+        >
+          <Trash2 />
+        </Button>
+        <Button variant="ghost" size="icon-sm" aria-label={t("collage.deselect")} onClick={() => setSelected(null)}>
+          <X />
+        </Button>
+      </div>
+      {from === sel && (
+        <p className="w-full px-2 pb-1 text-xs text-amber-600 dark:text-amber-400">{t("collage.swapPick")}</p>
+      )}
+    </div>
+  ) : (
+    <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground">
+      <Move className="size-3.5 shrink-0" aria-hidden />
+      {t("collage.hint")}
+    </p>
+  );
+
+  if (fill) {
+    return (
+      <div className="flex min-h-0 w-full flex-1 flex-col gap-2">
+        {/* Área medida sem depender do conteúdo: o quadro fica por cima, centralizado. */}
+        <div ref={wrapRef} className="relative min-h-0 flex-1">
+          <div className="absolute inset-0 flex items-center justify-center">{canvasBox}</div>
+        </div>
+        <div className="min-h-9 shrink-0">{controls}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div ref={wrapRef} className="w-full space-y-3">
+      {canvasBox}
+      {controls}
     </div>
   );
 }

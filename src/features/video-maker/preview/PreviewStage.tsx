@@ -1,5 +1,17 @@
-import { Activity, Film, Flag, Maximize2, Minimize2, Pause, Play, SkipBack, ZoomIn, ZoomOut } from "lucide-react";
-import { useRef, type RefObject } from "react";
+import {
+  Activity,
+  Film,
+  Flag,
+  Maximize2,
+  Minimize2,
+  Pause,
+  Play,
+  Repeat,
+  SkipBack,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import { useRef, type PointerEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 
@@ -16,6 +28,60 @@ import { ClipToolbar } from "./ClipToolbar";
 import { Timeline } from "./Timeline";
 import type { PreviewController } from "./use-preview-player";
 
+/** Texto que pode ser arrastado na prévia (o selecionado na ferramenta "Texto"). */
+export interface MovableText {
+  id: string;
+  x: number;
+  y: number;
+}
+
+/**
+ * Camada sobre a prévia para reposicionar o texto selecionado: arrastar move o texto
+ * (relativo ao ponto tocado, sem pulos); um toque sem arrastar toca/pausa.
+ */
+function TextMover({ text, onTap }: { text: MovableText; onTap: () => void }) {
+  const { t } = useTranslation();
+  const drag = useRef<{ x: number; y: number; px: number; py: number; moved: boolean } | null>(null);
+  const move = (e: PointerEvent<HTMLDivElement>) => {
+    const st = drag.current;
+    if (!st) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const dx = e.clientX - st.px;
+    const dy = e.clientY - st.py;
+    if (!st.moved && Math.hypot(dx, dy) < 4) return;
+    st.moved = true;
+    const clamp = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+    videoProjectStore.getState().patchText(text.id, {
+      x: clamp(st.x + dx / Math.max(1, r.width)),
+      y: clamp(st.y + dy / Math.max(1, r.height)),
+    });
+  };
+  return (
+    <div
+      role="presentation"
+      title={t("text.dragHint")}
+      className="absolute inset-0 cursor-move touch-none"
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        drag.current = { x: text.x, y: text.y, px: e.clientX, py: e.clientY, moved: false };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={move}
+      onPointerUp={() => {
+        if (drag.current && !drag.current.moved) onTap();
+        drag.current = null;
+      }}
+      onPointerCancel={() => (drag.current = null)}
+    >
+      <span
+        aria-hidden
+        className="pointer-events-none absolute size-7 -translate-1/2 rounded-full border-2 border-dashed border-white/90 shadow-[0_0_0_1px_rgba(0,0,0,0.5)]"
+        style={{ left: `${text.x * 100}%`, top: `${text.y * 100}%` }}
+      />
+    </div>
+  );
+}
+
 /**
  * Palco do editor: o vídeo ocupa todo o espaço livre, sempre na proporção escolhida.
  * A caixa usa unidades de container (cqw/cqh) para caber tanto na largura quanto na altura.
@@ -26,6 +92,7 @@ export function PreviewStage({
   boxRef,
   focus,
   onToggleFocus,
+  movableText,
 }: {
   preview: PreviewController;
   canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -33,6 +100,8 @@ export function PreviewStage({
   /** Prévia ampliada: as ferramentas ficam escondidas. */
   focus: boolean;
   onToggleFocus: () => void;
+  /** Texto selecionado: arrastar na prévia muda a posição dele. */
+  movableText?: MovableText | null;
 }) {
   const { t } = useTranslation();
   const { player, state, empty, unsupported } = preview;
@@ -62,6 +131,7 @@ export function PreviewStage({
             <Play className="size-6 translate-x-0.5 fill-current" />
           </span>
         )}
+        {movableText && !empty && <TextMover text={movableText} onTap={() => player?.toggle()} />}
       </div>
       <Button
         variant="ghost"
@@ -126,6 +196,7 @@ export function TimelineDock({
   onCrop,
   onAdjust,
   onOpenMusic,
+  onOpenText,
 }: {
   preview: PreviewController;
   timeline: TimelineResult;
@@ -136,12 +207,14 @@ export function TimelineDock({
   onCrop: (mediaId: string) => void;
   onAdjust: (mediaId: string) => void;
   onOpenMusic: () => void;
+  onOpenText: (textId: string) => void;
 }) {
   const { t } = useTranslation();
   const { player, state, empty } = preview;
   const zoom = useStore(timelineUi, (s) => s.zoom);
   const hasAudioLane = useStore(videoMusicStore, (s) => s.status === "ready") && timeline.audio !== null;
-  const { setZoom } = timelineUi.getState();
+  const loop = useStore(timelineUi, (s) => s.loop);
+  const { setZoom, setLoop } = timelineUi.getState();
   const markers = useProject((s) => s.markers);
   // Marcadores ficam no tempo da música: cursor do vídeo + início do trecho usado.
   const musicTime = timeline.audio ? timeline.audio.musicInSec + state.timeSec : null;
@@ -169,6 +242,18 @@ export function TimelineDock({
           aria-label={state.playing ? t("preview.pause") : t("preview.play")}
         >
           {state.playing ? <Pause className="fill-current" /> : <Play className="translate-x-px fill-current" />}
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn("rounded-full", loop && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary")}
+          onClick={() => setLoop(!loop)}
+          disabled={empty || !player}
+          aria-pressed={loop}
+          aria-label={t("preview.loop")}
+          title={t(loop ? "preview.loopOn" : "preview.loopOff")}
+        >
+          <Repeat />
         </Button>
         <p className="ml-1 text-sm font-medium tabular-nums">
           {formatTime(state.timeSec, false)}
@@ -248,6 +333,7 @@ export function TimelineDock({
           onSeek={(v) => player?.seek(v)}
           onOpenItem={onOpenItem}
           onOpenMusic={onOpenMusic}
+          onOpenText={onOpenText}
         />
       )}
     </div>

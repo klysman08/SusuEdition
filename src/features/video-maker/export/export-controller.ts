@@ -99,6 +99,7 @@ export async function buildJob(timeline: TimelineResult): Promise<ExportJob> {
         ? timelineBeats(music.analysis.beats, timeline.audio, timeline.durationSec)
         : [],
     mix: project.mix,
+    texts: project.texts,
     candidates,
   };
 }

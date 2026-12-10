@@ -2,7 +2,6 @@ import { Sparkles } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import { AspectPicker } from "@/components/common/AspectPicker";
 import { Section } from "@/components/common/Section";
 import { layoutCells, layoutsFor, previewSize } from "@/engine/collage";
 import { cn } from "@/lib/utils";
@@ -12,7 +11,7 @@ import { collageProjectStore } from "../store";
 
 const THUMB = 64;
 
-/** Passo "Layout": proporção e forma da grade (templates conforme a quantidade de fotos). */
+/** Ferramenta "Layout": forma da grade (templates conforme a quantidade de fotos). */
 export function LayoutPanel() {
   const { t } = useTranslation();
   const aspect = useCollage((s) => s.aspect);
@@ -37,17 +36,17 @@ export function LayoutPanel() {
 
   return (
     <div className="space-y-4">
-      <Section title={t("format.aspectTitle")} description={t("collage.aspectDescription")}>
-        <AspectPicker value={aspect} onChange={(a) => patch({ aspect: a })} />
-      </Section>
-
       <Section
         title={t("collage.layoutTitle")}
         description={
           photos.length === 0 ? t("collage.layoutEmpty") : t("collage.layoutDescription", { count: photos.length })
         }
       >
-        <div role="radiogroup" aria-label={t("collage.layoutTitle")} className="grid grid-cols-4 gap-2 sm:grid-cols-7">
+        <div
+          role="radiogroup"
+          aria-label={t("collage.layoutTitle")}
+          className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-4"
+        >
           {templates.map((tpl) => {
             const cells = layoutCells(tpl.node, thumbSize, { margin: 0, gap: 2 });
             const on = tpl.id === active;

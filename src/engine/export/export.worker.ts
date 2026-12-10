@@ -31,6 +31,7 @@ import {
   layersAt,
   lookFilter,
   motionTransform,
+  TextLayerRenderer,
   withPulse,
   type CompositorLayer,
 } from "../render";
@@ -159,6 +160,7 @@ async function run(job: ExportJob, port: MessagePort) {
 
   const canvas = new OffscreenCanvas(width, height);
   const compositor = createWebGLCompositor(canvas, { preserveDrawingBuffer: true });
+  const textLayer = new TextLayerRenderer();
   const output = new Output({
     format: new Mp4OutputFormat({ fastStart: false }),
     target: new StreamTarget(portWritable(port), { chunked: true, chunkSize: 8 * 1024 * 1024 }),
@@ -273,7 +275,8 @@ async function run(job: ExportJob, port: MessagePort) {
           });
         }
       }
-      compositor.draw(layers, job.background, job.filter, job.effects);
+      const overlay = textLayer.render(job.texts ?? [], t, job.durationSec, { width, height });
+      compositor.draw(layers, job.background, job.filter, job.effects, overlay);
       compositor.retain(new Set(layers.map((l) => l.key)));
       for (const vf of toClose) vf.close();
       await video.add(t, 1 / fps);

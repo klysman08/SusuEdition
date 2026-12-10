@@ -3,6 +3,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import { DEFAULT_AUDIO_MIX, type AudioMix } from "@/engine/audio";
 import { DEFAULT_VIDEO_EFFECTS, type VideoEffects } from "@/engine/render/effects";
 import { DEFAULT_FILTER, NEUTRAL_ADJUST, type FilterAdjust, type FilterSettings } from "@/engine/render/filters";
+import { sanitizeTexts, type TextOverlay } from "@/engine/render/text";
 import { DEFAULT_TIMELINE_SETTINGS, type ClipOverrides, type TimelineSettings } from "@/engine/timeline";
 import type { AspectRatio, FitBackground, FitMode, FrameRate, QualityPreset } from "@/engine/types";
 
@@ -23,6 +24,8 @@ export interface VideoProjectSettings {
   templateId: string | null;
   /** Marcadores manuais na música (s, tempo do arquivo): a sincronia prefere cortar neles. */
   markers: number[];
+  /** Textos sobre o vídeo, na ordem de desenho (o último fica por cima). */
+  texts: TextOverlay[];
   exportQuality: QualityPreset;
   exportFps: FrameRate;
   /** Desktop: perguntar onde salvar (senão vai para Vídeos/SusuEdition). */
@@ -44,6 +47,9 @@ export interface VideoProjectState extends VideoProjectSettings {
   /** Põe um marcador em `timeSec` da música — ou tira, se já houver um ali. */
   toggleMarker: (timeSec: number) => void;
   clearMarkers: () => void;
+  addText: (text: TextOverlay) => void;
+  patchText: (id: string, patch: Partial<Omit<TextOverlay, "id">>) => void;
+  removeText: (id: string) => void;
   patchFilter: (patch: Partial<Omit<FilterSettings, "adjust">>) => void;
   setFilterAdjust: (key: keyof FilterAdjust, value: number) => void;
   resetFilter: () => void;
@@ -73,6 +79,7 @@ export const DEFAULT_VIDEO_PROJECT: VideoProjectSettings = {
   effects: DEFAULT_VIDEO_EFFECTS,
   templateId: null,
   markers: [],
+  texts: [],
   exportQuality: "1080p",
   exportFps: 30,
   askDestination: false,
@@ -106,6 +113,7 @@ export function withDefaults(saved: Partial<VideoProjectSettings>): VideoProject
     templateId: typeof saved.templateId === "string" ? saved.templateId : null,
     overrides: { ...saved.overrides },
     markers: Array.isArray(saved.markers) ? saved.markers.filter((m) => typeof m === "number" && m >= 0) : [],
+    texts: sanitizeTexts(saved.texts),
     filter: {
       ...d.filter,
       ...saved.filter,
@@ -171,6 +179,12 @@ export function createVideoProjectStore(): VideoProjectStore {
         return { markers };
       }),
     clearMarkers: () => set((s) => (s.markers.length ? { markers: [] } : s)),
+    addText: (text) => set((s) => ({ texts: [...s.texts, text] })),
+    patchText: (id, patch) =>
+      set((s) =>
+        s.texts.some((x) => x.id === id) ? { texts: s.texts.map((x) => (x.id === id ? { ...x, ...patch } : x)) } : s,
+      ),
+    removeText: (id) => set((s) => ({ texts: s.texts.filter((x) => x.id !== id) })),
     patchFilter: (patch) => set((s) => ({ filter: { ...s.filter, ...patch } })),
     setFilterAdjust: (key, value) =>
       set((s) => ({ filter: { ...s.filter, adjust: { ...s.filter.adjust, [key]: value } } })),
