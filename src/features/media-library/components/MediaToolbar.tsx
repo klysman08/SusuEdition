@@ -56,7 +56,7 @@ export function MediaToolbar({ store, onAdd, onRemove, imagesOnly = false, embed
   return (
     <div
       className={cn(
-        "sticky z-10 -mx-4 mb-3 border-b bg-background/85 px-4 py-2.5 backdrop-blur-md",
+        "sticky z-10 -mx-4 mb-3 border-b bg-background/95 px-4 py-2.5 md:bg-background/85 md:backdrop-blur-md",
         embedded ? "-top-4 -mt-4" : "top-0 sm:-mx-6 sm:px-6 md:-mx-10 md:px-10",
       )}
     >

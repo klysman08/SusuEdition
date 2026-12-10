@@ -60,7 +60,7 @@ export const AudioLane = memo(function AudioLane({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || viewW <= 0 || height <= 0) return;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(viewW * dpr);
     canvas.height = Math.round(height * dpr);
     const ctx = canvas.getContext("2d");

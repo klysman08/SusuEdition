@@ -117,10 +117,7 @@ export function AppShell() {
 
           {/* Top bar — mobile (e janela estreita no Windows) */}
           <header
-            className={cn(
-              "sticky top-0 z-20 border-b bg-background/80 pt-safe backdrop-blur-md md:hidden",
-              immersive && "hidden",
-            )}
+            className={cn("sticky top-0 z-20 border-b bg-background/95 pt-safe md:hidden", immersive && "hidden")}
           >
             <div {...drag} className={cn("flex h-12 items-center justify-between", frameless ? "pl-4" : "px-4")}>
               <Logo />
@@ -153,7 +150,7 @@ export function AppShell() {
           <nav
             aria-label={t("app.name")}
             className={cn(
-              "fixed inset-x-0 bottom-0 z-20 border-t bg-background/90 pb-safe backdrop-blur-md md:hidden",
+              "fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 pb-safe md:hidden",
               immersive && "hidden",
             )}
           >

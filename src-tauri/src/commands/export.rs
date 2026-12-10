@@ -5,7 +5,7 @@ use std::io::Write;
 use std::str::FromStr;
 
 use serde::Serialize;
-use tauri::ipc::{InvokeBody, Request};
+use tauri::ipc::Request;
 use tauri::{AppHandle, Manager, Runtime, State};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 
@@ -52,7 +52,7 @@ pub fn export_begin(registry: State<'_, ExportRegistry>) -> AppResult<String> {
     registry.begin()
 }
 
-/// Corpo: bytes. Cabeçalhos: `x-export-id`, `x-position`.
+/// Corpo: bytes (ou `{ b64 }` no Android). Cabeçalhos: `x-export-id`, `x-position`.
 #[tauri::command]
 pub fn export_write(registry: State<'_, ExportRegistry>, request: Request<'_>) -> AppResult<()> {
     let header = |name: &str| {
@@ -66,10 +66,8 @@ pub fn export_write(registry: State<'_, ExportRegistry>, request: Request<'_>) -
     let position: u64 = header("x-position")?
         .parse()
         .map_err(|_| AppError::Unsupported("x-position inválido".into()))?;
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err(AppError::Unsupported("corpo deve ser binário".into()));
-    };
-    registry.write(id, position, bytes)
+    let bytes = super::body::bytes(&request)?;
+    registry.write(id, position, &bytes)
 }
 
 #[derive(Debug, Serialize)]

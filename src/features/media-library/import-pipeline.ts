@@ -3,6 +3,7 @@ import type { MediaKind } from "@/engine/types";
 import { releaseMedia, type MediaBackend, type PickedMedia } from "@/platform/media";
 
 import { sourceIds, sourceOf, type ItemUpdate, type LibraryItem, type MediaLibraryStore } from "./store";
+import { errorMessage } from "@/lib/errors";
 
 export interface ImportReport {
   added: number;
@@ -293,7 +294,7 @@ async function processVideos(
         const thumbUrl = res.thumb ? await backend.cachePut(id, res.meta, res.thumb) : undefined;
         push({ id, patch: { status: "ready", error: undefined, meta: res.meta, thumbUrl } });
       } catch (err) {
-        push({ id, patch: { status: "error", error: err instanceof Error ? err.message : String(err) } });
+        push({ id, patch: { status: "error", error: errorMessage(err) } });
       }
     }),
   );

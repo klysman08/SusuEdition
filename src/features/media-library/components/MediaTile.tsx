@@ -61,12 +61,12 @@ export function TileContent({ item, index, selected, selectMode, overlay }: Tile
         </div>
       )}
 
-      <span className="pointer-events-none absolute top-1 left-1 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white tabular-nums backdrop-blur-sm">
+      <span className="pointer-events-none absolute top-1 left-1 rounded bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white tabular-nums">
         {index + 1}
       </span>
 
       {item.kind === "video" && (
-        <span className="pointer-events-none absolute right-1 bottom-1 flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white tabular-nums backdrop-blur-sm">
+        <span className="pointer-events-none absolute right-1 bottom-1 flex items-center gap-1 rounded bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white tabular-nums">
           <Play className="size-2.5 fill-current" aria-hidden />
           {item.meta?.durationSec !== undefined ? formatDuration(item.meta.durationSec) : "…"}
         </span>

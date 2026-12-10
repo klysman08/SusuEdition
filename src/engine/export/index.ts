@@ -3,6 +3,7 @@
  * e mux MP4 em streaming. A escrita em disco fica com quem chama (`onChunk`).
  */
 import type { ChunkAck, ChunkMessage, ExportJob, FromWorker } from "./protocol";
+import { errorMessage } from "@/lib/errors";
 
 export * from "./plan";
 export type * from "./protocol";
@@ -29,7 +30,7 @@ export function startExport(job: ExportJob, cb: ExportCallbacks): ExportHandle {
     try {
       await cb.onChunk(position, data);
     } catch (err) {
-      ack.error = err instanceof Error ? err.message : String(err);
+      ack.error = errorMessage(err);
     }
     channel.port1.postMessage(ack);
   };

@@ -37,6 +37,7 @@ import { formatTime } from "@/lib/format";
 import { relinkClip } from "../clip-actions";
 import { useMediaUrl, useProject } from "../hooks";
 import { videoMediaStore, videoProjectStore } from "../store";
+import { errorMessage } from "@/lib/errors";
 
 const secs = (v: number) => `${v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
 
@@ -102,7 +103,7 @@ export function ItemSheet({
         toast.warning(t(`item.relink.${out.result}`));
       }
     } catch (err) {
-      toast.error(t("item.relink.error"), { description: String(err) });
+      toast.error(t("item.relink.error"), { description: errorMessage(err) });
     } finally {
       setLocating(false);
     }

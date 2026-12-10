@@ -18,6 +18,7 @@ import { getMediaBackend } from "@/platform/media";
 
 import { videoMediaStore, videoMusicStore, videoProjectStore } from "../store";
 import { timelineBeats } from "../timeline-input";
+import { errorMessage } from "@/lib/errors";
 
 export type ExportStatus = "idle" | "running" | "saving" | "done" | "error" | "cancelled";
 
@@ -156,7 +157,7 @@ export async function runVideoExport(timeline: TimelineResult): Promise<void> {
   } catch (err) {
     handle = null;
     await sink.discard().catch(() => {});
-    exportStore.setState({ status: "error", error: err instanceof Error ? err.message : String(err) });
+    exportStore.setState({ status: "error", error: errorMessage(err) });
   } finally {
     await wake?.release().catch(() => {});
   }

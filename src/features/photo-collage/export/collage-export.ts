@@ -12,6 +12,7 @@ import { getExportPlatform } from "@/platform/export";
 import { getMediaBackend } from "@/platform/media";
 
 import { collageProjectStore } from "../store";
+import { errorMessage } from "@/lib/errors";
 
 export type CollageExportStatus = "idle" | "loading" | "encoding" | "saving" | "done" | "error" | "cancelled";
 
@@ -135,7 +136,7 @@ export async function runCollageExport(photos: readonly CollagePhoto[]): Promise
     }
   } catch (err) {
     handle = null;
-    collageExportStore.setState({ status: "error", error: err instanceof Error ? err.message : String(err) });
+    collageExportStore.setState({ status: "error", error: errorMessage(err) });
   }
 }
 

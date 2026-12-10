@@ -3,6 +3,9 @@ import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { AudioAnalysis } from "@/engine/audio";
 import { convertibleImage, convertImageToJpeg } from "@/engine/decode/convert-image";
 import type { MediaMeta } from "@/engine/types";
+import { errorMessage } from "@/lib/errors";
+
+import { invokeBinary } from "../ipc";
 
 import { AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, SUPPORTED_EXTENSIONS } from "./formats";
 import type { MediaBackend, PickedMedia, ProcessEvent, RegisterOutcome } from "./types";
@@ -22,7 +25,7 @@ export function createTauriBackend(isMobile: boolean): MediaBackend {
 
   const storeConverted = async (id: string, data: Blob, ext: "jpg" | "wav") => {
     const bytes = new Uint8Array(await data.arrayBuffer());
-    const mime = await invoke<string>("media_put_converted", bytes, { headers: { "x-media-id": id, "x-ext": ext } });
+    const mime = await invokeBinary<string>("media_put_converted", bytes, { "x-media-id": id, "x-ext": ext });
     mimes.set(id, mime);
   };
 
@@ -40,7 +43,7 @@ export function createTauriBackend(isMobile: boolean): MediaBackend {
           await storeConverted(id, await convertImageToJpeg(original, format), "jpg");
           ready.push(id);
         } catch (err) {
-          onEvent({ type: "failed", id, error: err instanceof Error ? err.message : String(err) });
+          onEvent({ type: "failed", id, error: errorMessage(err) });
         }
       }),
     );
@@ -117,7 +120,7 @@ export function createTauriBackend(isMobile: boolean): MediaBackend {
           if (--remaining === 0) resolve();
         };
         invoke("media_process_images", { ids, onEvent: channel }).catch((err: unknown) => {
-          for (const id of ids) onEvent({ type: "failed", id, error: String(err) });
+          for (const id of ids) onEvent({ type: "failed", id, error: errorMessage(err) });
           resolve();
         });
       });
@@ -133,8 +136,9 @@ export function createTauriBackend(isMobile: boolean): MediaBackend {
 
     async cachePut(id, meta, thumb) {
       const bytes = new Uint8Array(await thumb.arrayBuffer());
-      await invoke("media_cache_put", bytes, {
-        headers: { "x-media-id": id, "x-media-meta": encodeURIComponent(JSON.stringify(meta)) },
+      await invokeBinary("media_cache_put", bytes, {
+        "x-media-id": id,
+        "x-media-meta": encodeURIComponent(JSON.stringify(meta)),
       });
       return susu(`thumb/${id}`);
     },

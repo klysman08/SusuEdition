@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils";
 import { applyToCurrentProject, createFromTemplate } from "./apply";
 import { TEMPLATE_LIST, type TemplateTag, type VideoTemplate } from "./catalog";
 import { TemplatePreview } from "./components/TemplatePreview";
+import { errorMessage } from "@/lib/errors";
 
 const TAG_ICONS: Record<TemplateTag, LucideIcon> = {
   beat: AudioWaveform,
@@ -127,7 +128,7 @@ function TemplateCard({ template, onOpen }: { template: VideoTemplate; onOpen: (
     >
       <div className="relative w-full overflow-hidden bg-muted">
         <TemplatePreview template={template} />
-        <span className="absolute top-2 left-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white tabular-nums backdrop-blur-sm">
+        <span className="absolute top-2 left-2 rounded-full bg-black/65 px-2 py-0.5 text-[11px] font-medium text-white tabular-nums">
           {template.aspect}
         </span>
       </div>
@@ -173,7 +174,7 @@ function TemplateDialog({ template, onClose }: { template: VideoTemplate | null;
       onClose();
       void navigate("/video-maker");
     } catch (err) {
-      toast.error(t("templates.error"), { description: err instanceof Error ? err.message : String(err) });
+      toast.error(t("templates.error"), { description: errorMessage(err) });
     } finally {
       setBusy(false);
     }

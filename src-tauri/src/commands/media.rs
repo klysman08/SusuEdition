@@ -1,7 +1,7 @@
 //! Comandos de mídia: registro, processamento de fotos e cache de metadados/thumbnails.
 
 use serde::Serialize;
-use tauri::ipc::{Channel, InvokeBody, Request};
+use tauri::ipc::{Channel, Request};
 use tauri::{AppHandle, Runtime, State};
 
 use crate::error::{AppError, AppResult};
@@ -85,10 +85,8 @@ pub fn media_put_converted(
     let id = header("x-media-id")?;
     let ext = header("x-ext")?;
     registry.entry(&id)?;
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err(AppError::Unsupported("corpo deve ser binário".into()));
-    };
-    let (path, mime) = cache.put_converted(&id, &ext, bytes)?;
+    let bytes = super::body::bytes(&request)?;
+    let (path, mime) = cache.put_converted(&id, &ext, &bytes)?;
     registry.attach_converted(&id, path, mime)?;
     Ok(mime.to_string())
 }
@@ -122,8 +120,6 @@ pub fn media_cache_put(cache: State<'_, MediaCache>, request: Request<'_>) -> Ap
     let id = header("x-media-id")?;
     let meta: MediaMeta = serde_json::from_str(&header("x-media-meta")?)
         .map_err(|e| AppError::Unsupported(e.to_string()))?;
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err(AppError::Unsupported("corpo deve ser binário".into()));
-    };
-    cache.put(&id, &meta, bytes)
+    let bytes = super::body::bytes(&request)?;
+    cache.put(&id, &meta, &bytes)
 }

@@ -13,6 +13,7 @@ import { importMedia, removeMedia } from "../import-pipeline";
 import type { MediaLibraryStore } from "../store";
 import { MediaGrid } from "./MediaGrid";
 import { MediaToolbar } from "./MediaToolbar";
+import { errorMessage } from "@/lib/errors";
 
 /** Biblioteca de mídias: importar, visualizar, reordenar, ordenar e remover. */
 export function MediaLibrary({
@@ -61,7 +62,7 @@ export function MediaLibrary({
         }
         if (lines.length > 0) toast.success(lines.join(" · "));
       } catch (err) {
-        toast.error(t("mediaLibrary.error"), { description: String(err) });
+        toast.error(t("mediaLibrary.error"), { description: errorMessage(err) });
       }
     },
     [store, t, imagesOnly],

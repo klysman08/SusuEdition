@@ -99,7 +99,7 @@ export function usePreviewPlayer(
     const box = boxRef.current;
     if (!box || !player) return;
     const apply = () => {
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
       const w = box.clientWidth * dpr;
       const h = (w * ah) / aw;
       const s = Math.min(1, MAX_SHORT_SIDE / Math.max(1, Math.min(w, h)));

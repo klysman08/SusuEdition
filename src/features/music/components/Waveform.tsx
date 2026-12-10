@@ -54,7 +54,7 @@ export function Waveform({ peaks, durationSec, beats, selection, position, snap,
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || size.w === 0) return;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(size.w * dpr);
     canvas.height = Math.round(size.h * dpr);
     const ctx = canvas.getContext("2d");

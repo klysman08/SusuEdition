@@ -7,9 +7,11 @@
 //! - `audio`   — waveform e detecção de batidas (M2)
 //! - `project` — salvar/abrir/autosave (M7)
 //! - `export`  — escrita em streaming do MP4 e salvar na galeria (M4)
+//! - `body`    — corpo binário das chamadas (cru no desktop, base64 no Android)
 
 pub mod app;
 pub mod audio;
+pub mod body;
 pub mod export;
 pub mod media;
 pub mod project;

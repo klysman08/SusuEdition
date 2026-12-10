@@ -19,6 +19,7 @@ import { getMediaBackend } from "@/platform/media";
 import { extractAudioToFile, setVideoAudioAsMusic, type AudioFileFormat } from "../extract-audio";
 import { useProject } from "../hooks";
 import { videoMediaStore, videoMusicStore, videoProjectStore } from "../store";
+import { errorMessage } from "@/lib/errors";
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -66,7 +67,7 @@ function ExtractAudioSection() {
         });
       }
     } catch (err) {
-      toast.error(t("audioExtract.error"), { description: err instanceof Error ? err.message : String(err) });
+      toast.error(t("audioExtract.error"), { description: errorMessage(err) });
     } finally {
       setBusy(null);
     }

@@ -5,6 +5,7 @@
  * - Navegador: pedaços em memória e download no fim.
  */
 import { getPlatform, isMobilePlatform, isTauri } from "./index";
+import { binaryParts, invokeBinary } from "./ipc";
 
 /** `video` → Vídeos/SusuEdition · `image` → Imagens/SusuEdition · `audio` → Músicas/SusuEdition. */
 export type ExportKind = "video" | "image" | "audio";
@@ -73,7 +74,11 @@ async function tauriPlatform(): Promise<ExportPlatform> {
       const id = await invoke<string>("export_begin");
       return {
         async write(position, data) {
-          await invoke("export_write", data, { headers: { "x-export-id": id, "x-position": String(position) } });
+          for (const part of await binaryParts(data))
+            await invokeBinary("export_write", part.data, {
+              "x-export-id": id,
+              "x-position": String(position + part.offset),
+            });
         },
         async finish() {
           const r = await invoke<{ tempPath: string; bytes: number }>("export_finish", { id });
