@@ -4,6 +4,19 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ## [Unreleased]
 
+## [0.9.6] — 2026-12-10 · Textos e Android
+
+### Added
+- **Textos sobre o vídeo** (nova ferramenta "Texto"): conteúdo, 5 fontes, negrito, tamanho, cor, destaque (sombra, contorno ou caixa), posição, alinhamento e animação (surgir, subir, saltar, digitar). O tempo de cada texto se ajusta numa faixa própria da timeline (arrastar move, as pontas mudam início e fim, imantando nas batidas e no cursor), no painel (início/fim, "começa/termina no cursor", 2/3/5 s) ou com "Vídeo todo". Dá para arrastar o texto na prévia. Igual na prévia e na exportação; entra no desfazer e no projeto salvo.
+- **Repetir automaticamente** ao lado do play da prévia: ao chegar ao fim, volta ao início e continua tocando (lembrado no aparelho).
+
+### Changed
+- **Photo Collage no formato do Video Maker**: tela cheia, prévia no centro, ferramentas no rodapé (Fotos, Formato, Layout, Margens, Filtros), painel ao lado no desktop e em gaveta no celular, Exportar no topo e um botão "Próximo" em cada etapa.
+
+### Fixed
+- **Android: "Não foi possível exportar [object Object]"** ao salvar vídeos e colagens. Os dados binários agora chegam ao app no Android, e os erros aparecem com a mensagem real.
+- **Android mais leve**: menos desfoque de fundo nas barras e miniaturas e canvases limitados a 2× de densidade de pixels.
+
 ## [0.9.5] — 2026-11-17 · Formatos de mídia
 
 ### Added
