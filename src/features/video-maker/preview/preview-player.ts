@@ -61,8 +61,20 @@ const IMAGE_TARGET_SHORT = 720;
 const PRELOAD_AHEAD_SEC = 6;
 /** Placeholder de vídeo: o thumbnail no tamanho em que foi gerado (lado menor 320). */
 const THUMB_TARGET: Size = { width: 320, height: 320 };
-const MUSIC_DRIFT_SEC = 0.15;
 const VIDEO_DRIFT_SEC = 0.3;
+/**
+ * Música como relógio mestre: a imagem acompanha o áudio com ajustes suaves e o áudio
+ * só é reposicionado num desvio grande. Reposicionar o <audio> faz ele parar para
+ * recarregar (no Android ~150 ms), então corrigir desvios pequenos assim gerava cortes
+ * em cadeia.
+ */
+const MUSIC_RESYNC_SEC = 0.6;
+/** Fração do desvio que a imagem corrige por quadro ao seguir a música. */
+const MUSIC_SLEW = 0.08;
+/** Desvio ignorado: a posição do áudio chega em degraus. */
+const MUSIC_DEADBAND_SEC = 0.02;
+/** Tempo máximo segurando a imagem à espera da música (ex.: reprodução bloqueada). */
+const MUSIC_WAIT_MAX_MS = 1500;
 
 /**
  * Player do preview: relógio próprio (performance.now), composição WebGL a cada
@@ -87,6 +99,8 @@ export class PreviewPlayer {
   private settleUntil = 0;
   /** Ao chegar no fim, volta ao início e continua tocando. */
   private looping = false;
+  /** Desde quando a imagem espera a música começar (0 = não está esperando). */
+  private musicWaitSince = 0;
   private listeners = new Set<(s: PlayerState) => void>();
 
   constructor(canvas: HTMLCanvasElement) {
@@ -139,6 +153,7 @@ export class PreviewPlayer {
     this.playing = true;
     this.timeStart = this.time;
     this.wallStart = performance.now();
+    this.musicWaitSince = 0;
     this.syncMusic(true);
     this.sfx.rewind(this.time);
     this.invalidate();
@@ -166,6 +181,7 @@ export class PreviewPlayer {
     if (this.playing) {
       this.timeStart = this.time;
       this.wallStart = performance.now();
+      this.musicWaitSince = 0;
       this.syncMusic(true);
       this.sfx.stop();
     }
@@ -211,7 +227,7 @@ export class PreviewPlayer {
     if (!input) return;
 
     if (this.playing) {
-      this.time = this.timeStart + (performance.now() - this.wallStart) / 1000;
+      this.advanceClock(input);
       if (this.time >= input.durationSec) {
         if (this.looping && input.durationSec > 0.05) this.restart();
         else {
@@ -226,11 +242,48 @@ export class PreviewPlayer {
     if (this.playing || performance.now() < this.settleUntil) this.invalidate();
   };
 
+  /**
+   * Avança o tempo da prévia. Com música tocando, ela manda: a imagem espera o áudio
+   * começar (latência do play/busca) e depois segue a posição dele com ajustes suaves.
+   */
+  private advanceClock(input: PreviewInput): void {
+    const now = performance.now();
+    const audio = input.audio;
+    const musicOn = !!audio && !!input.musicUrl && audio.musicInSec + this.time < audio.musicOutSec;
+    if (!musicOn) {
+      this.musicWaitSince = 0;
+      this.time = this.timeStart + (now - this.wallStart) / 1000;
+      return;
+    }
+    const m = this.music;
+    if (m.paused || m.seeking || m.readyState < 3) {
+      this.musicWaitSince ||= now;
+      if (now - this.musicWaitSince < MUSIC_WAIT_MAX_MS) {
+        // Imagem parada até o áudio sair.
+        this.timeStart = this.time;
+        this.wallStart = now;
+        return;
+      }
+      this.time = this.timeStart + (now - this.wallStart) / 1000;
+      return;
+    }
+    this.musicWaitSince = 0;
+    const wall = this.timeStart + (now - this.wallStart) / 1000;
+    const err = m.currentTime - audio.musicInSec - wall;
+    // Desvio grande: syncMusic reposiciona o áudio.
+    if (Math.abs(err) <= MUSIC_RESYNC_SEC && Math.abs(err) > MUSIC_DEADBAND_SEC) this.timeStart += err * MUSIC_SLEW;
+    // Nunca volta no tempo: com o áudio atrás, a imagem só espera.
+    const next = this.timeStart + (now - this.wallStart) / 1000;
+    if (next < this.time) this.timeStart += this.time - next;
+    else this.time = next;
+  }
+
   /** Repetição: volta ao início sem parar (música, vídeos e efeitos sonoros juntos). */
   private restart(): void {
     this.time = 0;
     this.timeStart = 0;
     this.wallStart = performance.now();
+    this.musicWaitSince = 0;
     this.syncMusic(true);
     this.sfx.stop();
     this.sfx.rewind(0);
@@ -370,7 +423,8 @@ export class PreviewPlayer {
       this.music.pause();
       return;
     }
-    if (force || Math.abs(this.music.currentTime - target) > MUSIC_DRIFT_SEC) this.music.currentTime = target;
+    const drift = Math.abs(this.music.currentTime - target);
+    if (force || (drift > MUSIC_RESYNC_SEC && !this.music.seeking)) this.music.currentTime = target;
     if (this.music.paused) void this.music.play().catch(() => {});
   }
 }
