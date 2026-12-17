@@ -546,6 +546,7 @@
     "doneTitle": "Vídeo pronto!",
     "doneDescription": "{{size}} · exportado em {{time}}",
     "open": "Abrir vídeo",
+    "openFailed": "Não foi possível abrir o arquivo",
     "reveal": "Mostrar na pasta",
     "close": "Fechar",
     "cancelledTitle": "Exportação cancelada",

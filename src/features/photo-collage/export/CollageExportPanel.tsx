@@ -13,7 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { COLLAGE_QUALITIES, collageSize, type CollageQuality, type ImageFormat } from "@/engine/collage";
 import { formatBytes, formatDuration } from "@/lib/format";
-import { getExportPlatform, type ExportTargetInfo } from "@/platform/export";
+import { getExportPlatform, type ExportTargetInfo, openExported } from "@/platform/export";
 
 import { useCollage, useCollagePhotos } from "../hooks";
 import { collageProjectStore } from "../store";
@@ -111,7 +111,7 @@ function ExportDialog() {
             <div className="grid gap-2 sm:grid-cols-2">
               {caps.open && (
                 <Button
-                  onClick={() => s.location && void getExportPlatform().then((p) => p.open(s.location!))}
+                  onClick={() => s.location && void openExported(s.location)}
                   className={caps.reveal ? "" : "sm:col-span-2"}
                 >
                   <ImageIcon />

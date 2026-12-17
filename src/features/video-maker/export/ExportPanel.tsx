@@ -13,7 +13,7 @@ import { estimateBytes, resolveExport } from "@/engine/export";
 import type { TimelineResult } from "@/engine/timeline";
 import type { FrameRate, QualityPreset } from "@/engine/types";
 import { formatBytes, formatDuration } from "@/lib/format";
-import { getExportPlatform, type ExportTargetInfo } from "@/platform/export";
+import { getExportPlatform, type ExportTargetInfo, openExported } from "@/platform/export";
 
 import { Section } from "@/components/common/Section";
 import { useProject } from "../hooks";
@@ -130,7 +130,7 @@ function ExportDialog({ timeline }: { timeline: TimelineResult }) {
             <div className="grid gap-2 sm:grid-cols-2">
               {caps.open && (
                 <Button
-                  onClick={() => s.location && void getExportPlatform().then((p) => p.open(s.location!))}
+                  onClick={() => s.location && void openExported(s.location)}
                   className={caps.reveal ? "" : "sm:col-span-2"}
                 >
                   <Play />

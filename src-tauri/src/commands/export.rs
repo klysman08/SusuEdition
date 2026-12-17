@@ -137,3 +137,118 @@ pub async fn export_save<R: Runtime>(
 pub fn export_discard(registry: State<'_, ExportRegistry>, id: String) {
     registry.discard(&id);
 }
+
+/// Abre um arquivo exportado (URI `content://`) no app padrão do Android.
+///
+/// O plugin opener abre o link sem conceder ao outro app a leitura do arquivo nem dizer
+/// o tipo, e o player não consegue ler o documento salvo pelo seletor do sistema.
+#[tauri::command]
+pub fn export_open_uri(uri: String, mime: Option<String>) -> AppResult<()> {
+    #[cfg(target_os = "android")]
+    {
+        android::view(&uri, mime.as_deref())
+            .map_err(|e| AppError::Unsupported(format!("não foi possível abrir o arquivo: {e}")))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (uri, mime);
+        Err(AppError::Unsupported("disponível só no Android".into()))
+    }
+}
+
+#[cfg(target_os = "android")]
+mod android {
+    use jni::JavaVM;
+    use jni::objects::{JObject, JValue};
+
+    const FLAG_GRANT_READ_URI_PERMISSION: i32 = 0x0000_0001;
+    const FLAG_ACTIVITY_NEW_TASK: i32 = 0x1000_0000;
+
+    /// `Intent.ACTION_VIEW` com o tipo do arquivo e leitura concedida ao app escolhido.
+    pub fn view(uri: &str, mime: Option<&str>) -> Result<(), String> {
+        let ctx = ndk_context::android_context();
+        // SAFETY: ponteiros da JVM e do contexto da aplicação registrados pelo tao na partida.
+        let vm = unsafe { JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
+        let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
+        // SAFETY: referência global ao contexto da aplicação, válida enquanto o app roda.
+        let context = unsafe { JObject::from_raw(ctx.context().cast()) };
+
+        let result = (|| -> jni::errors::Result<()> {
+            let uri_str = env.new_string(uri)?;
+            let juri = env
+                .call_static_method(
+                    "android/net/Uri",
+                    "parse",
+                    "(Ljava/lang/String;)Landroid/net/Uri;",
+                    &[JValue::Object(&uri_str)],
+                )?
+                .l()?;
+            let jmime: JObject = match mime {
+                Some(m) => env.new_string(m)?.into(),
+                None => {
+                    let resolver = env
+                        .call_method(
+                            &context,
+                            "getContentResolver",
+                            "()Landroid/content/ContentResolver;",
+                            &[],
+                        )?
+                        .l()?;
+                    env.call_method(
+                        &resolver,
+                        "getType",
+                        "(Landroid/net/Uri;)Ljava/lang/String;",
+                        &[JValue::Object(&juri)],
+                    )?
+                    .l()?
+                }
+            };
+            let action = env.new_string("android.intent.action.VIEW")?;
+            let intent = env.new_object(
+                "android/content/Intent",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&action)],
+            )?;
+            env.call_method(
+                &intent,
+                "setDataAndType",
+                "(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;",
+                &[JValue::Object(&juri), JValue::Object(&jmime)],
+            )?;
+            env.call_method(
+                &intent,
+                "addFlags",
+                "(I)Landroid/content/Intent;",
+                &[JValue::Int(
+                    FLAG_GRANT_READ_URI_PERMISSION | FLAG_ACTIVITY_NEW_TASK,
+                )],
+            )?;
+            env.call_method(
+                &context,
+                "startActivity",
+                "(Landroid/content/Intent;)V",
+                &[JValue::Object(&intent)],
+            )?;
+            Ok(())
+        })();
+
+        result.map_err(|e| {
+            // Exceção Java (ex.: nenhum app abre esse tipo): limpa e devolve a mensagem.
+            if env.exception_check().unwrap_or(false) {
+                let ex = env.exception_occurred().ok();
+                let _ = env.exception_clear();
+                if let Some(ex) = ex {
+                    let msg = env
+                        .call_method(&ex, "toString", "()Ljava/lang/String;", &[])
+                        .and_then(|v| v.l())
+                        .ok()
+                        .and_then(|o| env.get_string(&o.into()).ok().map(String::from));
+                    if let Some(msg) = msg {
+                        return msg;
+                    }
+                }
+            }
+            e.to_string()
+        })
+    }
+}

@@ -101,6 +101,11 @@ async function tauriPlatform(): Promise<ExportPlatform> {
     },
 
     async open(location) {
+      // Android: o arquivo salvo é um `content://`; o comando nativo concede leitura ao player.
+      if (location.startsWith("content://")) {
+        await invoke("export_open_uri", { uri: location, mime: MIME[ext(location)] ?? null });
+        return;
+      }
       const { openPath, openUrl } = await import("@tauri-apps/plugin-opener");
       if (location.includes("://")) await openUrl(location);
       else await openPath(location);
@@ -161,6 +166,20 @@ function webPlatform(): ExportPlatform {
 }
 
 let platform: Promise<ExportPlatform> | null = null;
+
+/** Abre o arquivo salvo no app do sistema; falha vira aviso (o botão não fica mudo). */
+export async function openExported(location: string): Promise<void> {
+  try {
+    await (await getExportPlatform()).open(location);
+  } catch (err) {
+    const [{ toast }, { default: i18n }, { errorMessage }] = await Promise.all([
+      import("sonner"),
+      import("@/i18n"),
+      import("@/lib/errors"),
+    ]);
+    toast.error(i18n.t("export.openFailed"), { description: errorMessage(err) });
+  }
+}
 
 export function getExportPlatform(): Promise<ExportPlatform> {
   platform ??= isTauri() ? tauriPlatform() : Promise.resolve(webPlatform());

@@ -40,6 +40,7 @@ pub fn run() {
             commands::export::export_finish,
             commands::export::export_save,
             commands::export::export_discard,
+            commands::export::export_open_uri,
             commands::media::media_register,
             commands::media::media_unregister,
             commands::media::media_process_images,
