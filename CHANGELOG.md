@@ -4,6 +4,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ## [Unreleased]
 
+## [0.9.7] — 2026-12-17 · Editor no celular
+
+### Changed
+- **Timeline no celular**: o cursor fica fixo no centro e a faixa rola com o dedo (com inércia) — rolar posiciona o vídeo, um toque leva o cursor até ali e a pinça muda o zoom. As mídias ganham largura mínima para o toque, um toque só seleciona, a mídia selecionada se arrasta para mudar de posição e as alças de duração ficaram bem maiores. Barras de texto mais altas e botões da barra da mídia com 40 px. No desktop nada muda.
+
+### Fixed
+- **Áudio da prévia com cortes e pulos** (principalmente no Android): a música passou a ser o relógio da prévia, e a imagem a acompanha com ajustes suaves em vez de o áudio ser reposicionado várias vezes por segundo.
+- **"Abrir vídeo" / "Abrir imagem" no Android** não fazia nada depois de exportar: agora abre no player ou na galeria escolhidos, com permissão de leitura do arquivo. Se não der para abrir, aparece um aviso.
+
 ## [0.9.6] — 2026-12-10 · Textos e Android
 
 ### Added
