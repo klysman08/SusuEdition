@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 
 import { MIN_TEXT_SEC, textSpan, type TextOverlay } from "@/engine/render/text";
+import { useCoarsePointer } from "@/lib/screen";
 import { cn } from "@/lib/utils";
 
 import { videoProjectStore } from "../store";
@@ -11,8 +12,11 @@ import { clampSpan, packRows, textUi } from "../text-actions";
 import { snapTime } from "../timeline-edit";
 
 const ROW_H = 20;
+/** Celular: barras mais altas para o dedo. */
+const ROW_H_TOUCH = 30;
 
-type Mode = "move" | "start" | "end";
+/** "tap": toque numa barra não selecionada no celular (arrastar ali rola a faixa). */
+type Mode = "move" | "start" | "end" | "tap";
 
 interface DragState {
   id: string;
@@ -26,7 +30,8 @@ interface DragState {
 /**
  * Faixa dos textos, abaixo das mídias: cada texto é uma barra no seu intervalo.
  * Arrastar a barra move o texto; as alças mudam início e fim (imãs no cursor e nas
- * batidas; Alt desliga). Um toque seleciona e abre a ferramenta "Texto".
+ * batidas; Alt desliga). Um toque seleciona e abre a ferramenta "Texto". No celular só
+ * o texto selecionado se arrasta; nos outros o dedo rola a faixa.
  */
 export function TextLane({
   texts,
@@ -44,6 +49,8 @@ export function TextLane({
 }) {
   const { t } = useTranslation();
   const selectedId = useStore(textUi, (s) => s.selectedId);
+  const touch = useCoarsePointer();
+  const rowH = touch ? ROW_H_TOUCH : ROW_H;
   const drag = useRef<DragState | null>(null);
   const [draft, setDraft] = useState<{ id: string; start: number; end: number } | null>(null);
 
@@ -67,9 +74,10 @@ export function TextLane({
     e.stopPropagation();
     const span = spans.find((s) => s.id === bar.dataset.text);
     if (!span) return;
-    const mode = ((e.target as HTMLElement).closest<HTMLElement>("[data-edge]")?.dataset.edge as Mode) ?? "move";
+    const edge = (e.target as HTMLElement).closest<HTMLElement>("[data-edge]")?.dataset.edge as Mode | undefined;
+    const mode: Mode = edge ?? (e.pointerType !== "mouse" && span.id !== selectedId ? "tap" : "move");
     drag.current = { id: span.id, mode, startX: e.clientX, start: span.start, end: span.end, moved: false };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    if (mode !== "tap") e.currentTarget.setPointerCapture(e.pointerId);
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
@@ -77,6 +85,10 @@ export function TextLane({
     if (!st) return;
     const dx = e.clientX - st.startX;
     if (!st.moved && Math.abs(dx) < 4) return;
+    if (st.mode === "tap") {
+      st.moved = true;
+      return;
+    }
     st.moved = true;
     const dt = dx / pps;
     const len = st.end - st.start;
@@ -119,8 +131,8 @@ export function TextLane({
     <div
       role="list"
       aria-label={t("text.laneLabel")}
-      className="relative touch-none border-t border-border/60"
-      style={{ height: rowCount * ROW_H + 4 }}
+      className="relative touch-none border-t border-border/60 pointer-coarse:touch-pan-x"
+      style={{ height: rowCount * rowH + 4 }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={() => finish(true)}
@@ -138,12 +150,18 @@ export function TextLane({
             data-text={x.id}
             title={x.text}
             className={cn(
-              "absolute flex cursor-grab items-center gap-1 overflow-hidden rounded px-1.5 text-[10px] leading-none font-medium whitespace-nowrap active:cursor-grabbing",
+              "absolute flex cursor-grab items-center gap-1 overflow-hidden rounded px-1.5 text-[10px] leading-none font-medium whitespace-nowrap active:cursor-grabbing pointer-coarse:text-xs",
               selected
                 ? "z-[1] bg-primary text-primary-foreground ring-1 ring-primary-foreground/40"
                 : "bg-sky-500/80 text-white hover:bg-sky-500",
             )}
-            style={{ left: span.start * pps, width: w, top: 2 + (rows.get(x.id) ?? 0) * ROW_H, height: ROW_H - 3 }}
+            style={{
+              left: span.start * pps,
+              width: w,
+              top: 2 + (rows.get(x.id) ?? 0) * rowH,
+              height: rowH - 3,
+              touchAction: selected ? "none" : "pan-x",
+            }}
           >
             <Type className="size-2.5 shrink-0" aria-hidden />
             <span className="truncate">{x.text.trim() || t("text.untitled")}</span>
@@ -151,11 +169,11 @@ export function TextLane({
               <>
                 <span
                   data-edge="start"
-                  className="absolute inset-y-0 left-0 w-2 cursor-ew-resize bg-primary-foreground/50 pointer-coarse:w-3"
+                  className="absolute inset-y-0 left-0 w-2 cursor-ew-resize bg-primary-foreground/50 pointer-coarse:w-5"
                 />
                 <span
                   data-edge="end"
-                  className="absolute inset-y-0 right-0 w-2 cursor-ew-resize bg-primary-foreground/50 pointer-coarse:w-3"
+                  className="absolute inset-y-0 right-0 w-2 cursor-ew-resize bg-primary-foreground/50 pointer-coarse:w-5"
                 />
               </>
             )}

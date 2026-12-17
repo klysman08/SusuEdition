@@ -4,17 +4,23 @@ import { createStore } from "zustand/vanilla";
 export interface TimelineUiState {
   /** Altura da faixa de áudio (px). */
   audioHeight: number;
-  /** 1 = o vídeo inteiro cabe na largura. */
+  /**
+   * Multiplicador da escala base. Desktop: 1 = o vídeo inteiro cabe na largura. Celular:
+   * 1 = escala mínima de toque; abaixo de 1 até o vídeo caber (ver `minZoom`).
+   */
   zoom: number;
+  /** Menor zoom útil agora (a faixa informa: no celular, o zoom em que o vídeo cabe). */
+  minZoom: number;
   /** Repetir a prévia ao chegar no fim. */
   loop: boolean;
   setAudioHeight: (px: number) => void;
   setZoom: (zoom: number) => void;
+  setMinZoom: (min: number) => void;
   setLoop: (loop: boolean) => void;
 }
 
 export const AUDIO_HEIGHT = { min: 24, max: 220, default: 56 } as const;
-export const ZOOM = { min: 1, max: 24 } as const;
+export const ZOOM = { max: 24 } as const;
 const KEY = "susu.timelineUi";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -44,11 +50,16 @@ function save(state: Saved) {
 
 export const timelineUi = createStore<TimelineUiState>()((set, get) => ({
   ...load(),
+  minZoom: 1,
   setAudioHeight: (px) => {
     set({ audioHeight: Math.round(clamp(px, AUDIO_HEIGHT.min, AUDIO_HEIGHT.max)) });
     save(get());
   },
-  setZoom: (zoom) => set({ zoom: clamp(zoom, ZOOM.min, ZOOM.max) }),
+  setZoom: (zoom) => set({ zoom: clamp(zoom, get().minZoom, ZOOM.max) }),
+  setMinZoom: (min) => {
+    const minZoom = clamp(min, 0.01, 1);
+    if (minZoom !== get().minZoom) set({ minZoom, zoom: clamp(get().zoom, minZoom, ZOOM.max) });
+  },
   setLoop: (loop) => {
     set({ loop });
     save(get());

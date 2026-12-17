@@ -74,7 +74,7 @@ export function ClipToolbar({
     <div
       role="toolbar"
       aria-label={t("timeline.clipTools", { name: item.name })}
-      className="flex [scrollbar-width:none] items-center gap-1 overflow-x-auto rounded-lg border bg-background px-1.5 py-1"
+      className="flex [scrollbar-width:none] items-center gap-1 overflow-x-auto rounded-lg border bg-background px-1.5 py-1 pointer-coarse:gap-1.5"
     >
       <Button
         variant="ghost"

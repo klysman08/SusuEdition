@@ -212,6 +212,7 @@ export function TimelineDock({
   const { t } = useTranslation();
   const { player, state, empty } = preview;
   const zoom = useStore(timelineUi, (s) => s.zoom);
+  const minZoom = useStore(timelineUi, (s) => s.minZoom);
   const hasAudioLane = useStore(videoMusicStore, (s) => s.status === "ready") && timeline.audio !== null;
   const loop = useStore(timelineUi, (s) => s.loop);
   const { setZoom, setLoop } = timelineUi.getState();
@@ -221,7 +222,7 @@ export function TimelineDock({
   const onMarker = musicTime !== null && markers.some((m) => Math.abs(m - musicTime) <= MARKER_TOLERANCE_SEC);
 
   return (
-    <div className="relative shrink-0 space-y-1.5 border-t bg-card px-2 py-2 sm:px-4">
+    <div className="relative shrink-0 space-y-1.5 border-t bg-card px-2 py-2 sm:px-4 pointer-coarse:[&_[data-size=icon-sm]]:size-10">
       {hasAudioLane && !empty && <ResizeGrip />}
       <div className="flex items-center gap-1.5">
         <Button
@@ -289,10 +290,10 @@ export function TimelineDock({
         <Button
           variant="ghost"
           size="icon-sm"
-          disabled={empty || zoom <= ZOOM.min}
+          disabled={empty || zoom <= minZoom + 1e-3}
           aria-label={t("timeline.zoomOut")}
           title={t("timeline.zoomOut")}
-          onClick={() => setZoom(zoom / 1.5 < 1.2 ? 1 : zoom / 1.5)}
+          onClick={() => setZoom(zoom / 1.5 < minZoom * 1.2 ? minZoom : zoom / 1.5)}
         >
           <ZoomOut />
         </Button>
@@ -334,6 +335,7 @@ export function TimelineDock({
           onOpenItem={onOpenItem}
           onOpenMusic={onOpenMusic}
           onOpenText={onOpenText}
+          onTouchStart={() => player?.pause()}
         />
       )}
     </div>
