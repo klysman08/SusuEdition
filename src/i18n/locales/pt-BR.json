@@ -76,8 +76,12 @@
         "description": "Aspect ratio, grade e posição de cada foto."
       },
       "spacing": {
-        "title": "Margens",
-        "description": "Margem externa e espaçamento interno (0 por padrão)."
+        "title": "Estilo",
+        "description": "Margens, moldura e fundo."
+      },
+      "text": {
+        "title": "Texto",
+        "description": "Títulos e legendas por cima da colagem."
       },
       "filters": {
         "title": "Filtros",
@@ -86,6 +90,10 @@
       "export": {
         "title": "Exportar",
         "description": "PNG ou JPEG em alta resolução."
+      },
+      "photo": {
+        "title": "Foto",
+        "description": "Girar, espelhar, cortar e efeito da foto selecionada."
       }
     },
     "exit": "Sair da colagem",
@@ -559,7 +567,7 @@
     "emptyPreview": "Adicione fotos para ver a colagem.",
     "loadingPhotos": "Carregando fotos…",
     "canvasLabel": "Colagem. Toque numa foto para ajustar; setas movem, + e − dão zoom.",
-    "hint": "Toque numa foto para ajustar · arraste para reposicionar · segure e arraste para trocar",
+    "hint": "Arraste uma foto para trocar de lugar · toque para ajustar (aí arrastar reposiciona e a pinça dá zoom)",
     "zoom": "Zoom",
     "zoomIn": "Aproximar",
     "zoomOut": "Afastar",
@@ -583,7 +591,8 @@
       "feature-right": "Destaque à direita",
       "feature-bottom": "Destaque embaixo",
       "rows": "Linhas: {{counts}}",
-      "cols": "Colunas: {{counts}}"
+      "cols": "Colunas: {{counts}}",
+      "free": "Livre"
     },
     "spacingTitle": "Margem e espaçamento",
     "spacingDescription": "Medidas numa imagem de 1080 px; acompanham a resolução exportada.",
@@ -619,7 +628,55 @@
       "open": "Abrir imagem",
       "summaryTitle": "Resumo",
       "download": "Downloads do navegador"
-    }
+    },
+    "freeHint": "Arraste para mover · pinça ou a alça do canto giram e redimensionam",
+    "canvasLabelFree": "Colagem em estilo livre. Arraste as fotos; setas movem, + e − mudam o tamanho, [ e ] giram.",
+    "moveHint": "Arraste para trocar de lugar",
+    "handleHint": "Arraste a alça do canto para girar e redimensionar (gira imantado a 0° e 90°).",
+    "editText": "Editar",
+    "editPhoto": "Editar",
+    "smaller": "Diminuir",
+    "bigger": "Aumentar",
+    "size": "Tamanho",
+    "angle": "Giro",
+    "rotateLeft": "Girar à esquerda",
+    "rotateRight": "Girar à direita",
+    "flipH": "Espelhar",
+    "flipV": "Virar de cabeça",
+    "crop": "Cortar",
+    "cropEdit": "Ajustar corte",
+    "cropTitle": "Cortar foto",
+    "cropHint": "Arraste as alças para escolher a parte que aparece. Girar e espelhar também ficam aqui.",
+    "cropReset": "Foto original",
+    "bringFront": "Trazer para frente",
+    "sendBack": "Enviar para trás",
+    "photoEmpty": "Toque numa foto da colagem para editá-la.",
+    "resetPhoto": "Original",
+    "transformTitle": "Girar, espelhar e cortar",
+    "transformDescription": "Vale só para esta foto, na prévia e no export.",
+    "placementTitle": "Posição",
+    "photoFilterTitle": "Efeito desta foto",
+    "photoFilterDescription": "Só nesta foto; o filtro da colagem continua valendo por cima.",
+    "frameTitle": "Moldura",
+    "frameDescription": "Borda, cantos e sombra das fotos soltas. Medidas numa imagem de 1080 px.",
+    "border": "Borda",
+    "borderColor": "Cor da borda",
+    "shadow": "Sombra",
+    "backgroundDescriptionFree": "Fica atrás das fotos soltas: uma cor ou uma imagem com desfoque.",
+    "backgroundColor": "Cor",
+    "backdropTitle": "Imagem de fundo",
+    "backdropNone": "Sem imagem",
+    "backdropImport": "Importar imagem só para o fundo",
+    "backdropImportShort": "Importar",
+    "backdropHint": "Use uma das fotos ou importe outra (ela não entra na colagem).",
+    "backdropBlur": "Desfoque",
+    "backdropDim": "Escurecer",
+    "backdropImportFailed": "Não deu para abrir a imagem.",
+    "textEmpty": "Títulos, datas e legendas por cima da colagem.",
+    "textAddFirst": "Adicionar um texto",
+    "textDragHint": "Arraste o texto na prévia para posicionar.",
+    "layoutFreeHint": "Estilo livre: arraste, gire e redimensione cada foto na prévia. Bordas, sombra e imagem de fundo ficam em Estilo.",
+    "reshuffle": "Reorganizar fotos"
   },
   "sfx": {
     "none": "Nenhum",

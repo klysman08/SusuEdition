@@ -76,8 +76,12 @@
         "description": "Aspect ratio, grid and position of each photo."
       },
       "spacing": {
-        "title": "Margins",
-        "description": "Outer margin and inner spacing (0 by default)."
+        "title": "Style",
+        "description": "Margins, frame and background."
+      },
+      "text": {
+        "title": "Text",
+        "description": "Titles and captions over the collage."
       },
       "filters": {
         "title": "Filters",
@@ -86,6 +90,10 @@
       "export": {
         "title": "Export",
         "description": "High-resolution PNG or JPEG."
+      },
+      "photo": {
+        "title": "Photo",
+        "description": "Rotate, mirror, crop and effect for the selected photo."
       }
     },
     "exit": "Leave collage",
@@ -559,7 +567,7 @@
     "emptyPreview": "Add photos to see the collage.",
     "loadingPhotos": "Loading photos…",
     "canvasLabel": "Collage. Tap a photo to adjust it; arrow keys move, + and − zoom.",
-    "hint": "Tap a photo to adjust · drag to reposition · press and hold, then drag, to swap",
+    "hint": "Drag a photo to swap places · tap to adjust (then drag repositions and pinch zooms)",
     "zoom": "Zoom",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
@@ -583,7 +591,8 @@
       "feature-right": "Featured right",
       "feature-bottom": "Featured bottom",
       "rows": "Rows: {{counts}}",
-      "cols": "Columns: {{counts}}"
+      "cols": "Columns: {{counts}}",
+      "free": "Free style"
     },
     "spacingTitle": "Margin and spacing",
     "spacingDescription": "Measured on a 1080 px image; they scale with the exported resolution.",
@@ -619,7 +628,55 @@
       "open": "Open image",
       "summaryTitle": "Summary",
       "download": "Browser downloads"
-    }
+    },
+    "freeHint": "Drag to move · pinch or the corner handle rotates and resizes",
+    "canvasLabelFree": "Free-style collage. Drag the photos; arrow keys move, + and − resize, [ and ] rotate.",
+    "moveHint": "Drag to swap places",
+    "handleHint": "Drag the corner handle to rotate and resize (snaps to 0° and 90°).",
+    "editText": "Edit",
+    "editPhoto": "Edit",
+    "smaller": "Smaller",
+    "bigger": "Bigger",
+    "size": "Size",
+    "angle": "Rotation",
+    "rotateLeft": "Rotate left",
+    "rotateRight": "Rotate right",
+    "flipH": "Mirror",
+    "flipV": "Flip upside down",
+    "crop": "Crop",
+    "cropEdit": "Adjust crop",
+    "cropTitle": "Crop photo",
+    "cropHint": "Drag the handles to choose the part that shows. Rotate and mirror are here too.",
+    "cropReset": "Original photo",
+    "bringFront": "Bring to front",
+    "sendBack": "Send to back",
+    "photoEmpty": "Tap a photo in the collage to edit it.",
+    "resetPhoto": "Original",
+    "transformTitle": "Rotate, mirror and crop",
+    "transformDescription": "Applies to this photo only, in the preview and the export.",
+    "placementTitle": "Placement",
+    "photoFilterTitle": "Effect for this photo",
+    "photoFilterDescription": "This photo only; the collage filter still applies on top.",
+    "frameTitle": "Frame",
+    "frameDescription": "Border, corners and shadow of the loose photos. Sizes on a 1080 px image.",
+    "border": "Border",
+    "borderColor": "Border color",
+    "shadow": "Shadow",
+    "backgroundDescriptionFree": "Sits behind the loose photos: a color or a blurred image.",
+    "backgroundColor": "Color",
+    "backdropTitle": "Background image",
+    "backdropNone": "No image",
+    "backdropImport": "Import an image just for the background",
+    "backdropImportShort": "Import",
+    "backdropHint": "Use one of the photos or import another one (it won't join the collage).",
+    "backdropBlur": "Blur",
+    "backdropDim": "Darken",
+    "backdropImportFailed": "Couldn't open the image.",
+    "textEmpty": "Titles, dates and captions over the collage.",
+    "textAddFirst": "Add a text",
+    "textDragHint": "Drag the text in the preview to place it.",
+    "layoutFreeHint": "Free style: drag, rotate and resize each photo in the preview. Borders, shadow and background image live in Style.",
+    "reshuffle": "Rearrange photos"
   },
   "sfx": {
     "none": "None",

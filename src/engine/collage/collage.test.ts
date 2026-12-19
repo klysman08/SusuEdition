@@ -18,10 +18,46 @@ import {
   split,
   zoomCrop,
   buildLayout,
+  buildScene,
+  clampFreeItem,
+  DEFAULT_BACKDROP,
+  DEFAULT_EDIT,
+  DEFAULT_FRAME,
+  editDecodeSize,
+  editedSize,
+  flipEdit,
+  freeBox,
+  freeItemsFor,
+  insideBox,
+  isDefaultEdit,
+  normalizeEditCrop,
+  photoAt,
+  rotateEdit,
+  snapAngle,
+  sourcePoint,
+  transformCenter,
+  uvAffine,
   type CollageDesign,
+  type PhotoEdit,
 } from "./index";
 
 const sq = { width: 1000, height: 1000 };
+
+const baseDesign: CollageDesign = {
+  aspect: "1:1",
+  layoutId: "auto",
+  margin: 0,
+  spacing: 0,
+  radius: 0,
+  background: "#fff",
+  backdrop: DEFAULT_BACKDROP,
+  crops: {},
+  edits: {},
+  free: {},
+  frame: DEFAULT_FRAME,
+  texts: [],
+  filter: DEFAULT_FILTER,
+};
 
 describe("layoutCells", () => {
   it("sem margem nem espaçamento, as células cobrem tudo", () => {
@@ -155,16 +191,7 @@ describe("tamanhos", () => {
   });
 
   it("medidas acompanham a resolução: preview e export ficam proporcionais", () => {
-    const design: CollageDesign = {
-      aspect: "1:1",
-      layoutId: "grid",
-      margin: 40,
-      spacing: 20,
-      radius: 16,
-      background: "#fff",
-      crops: {},
-      filter: DEFAULT_FILTER,
-    };
+    const design: CollageDesign = { ...baseDesign, layoutId: "grid", margin: 40, spacing: 20, radius: 16 };
     const photos = Array.from({ length: 4 }, (_, i) => ({ id: `p${i}`, size: { width: 1200, height: 800 } }));
     const small = collageGeometry(design, photos, { width: 540, height: 540 });
     const big = collageGeometry(design, photos, { width: 2160, height: 2160 });
@@ -193,5 +220,202 @@ describe("filtros", () => {
     for (const id of FILTER_PRESET_IDS.filter((p) => p !== "none")) {
       expect(isNeutralFilter(resolveFilter({ preset: id, intensity: 1, adjust: NEUTRAL_ADJUST }))).toBe(false);
     }
+  });
+});
+
+describe("ajustes por foto (girar, espelhar, cortar)", () => {
+  type Op = "cw" | "ccw" | "h" | "v";
+  const apply = (e: PhotoEdit, op: Op) =>
+    op === "cw" ? rotateEdit(e, 1) : op === "ccw" ? rotateEdit(e, -1) : flipEdit(e, op);
+  /** Ponto exibido (0..1 da parte cortada) → ponto da original. */
+  const shown = (e: PhotoEdit, u: number, v: number) => {
+    const c = e.crop ?? { x: 0, y: 0, w: 1, h: 1 };
+    return sourcePoint(e, c.x + u * c.w, c.y + v * c.h);
+  };
+  /** De onde vem, na imagem antes da operação, o ponto exibido depois dela. */
+  const before = (op: Op, u: number, v: number): [number, number] =>
+    op === "cw" ? [v, 1 - u] : op === "ccw" ? [1 - v, u] : op === "h" ? [1 - u, v] : [u, 1 - v];
+
+  it("cada giro/espelho mostra a mesma foto transformada, com qualquer histórico e corte", () => {
+    const ops: Op[] = ["cw", "h", "cw", "v", "ccw", "ccw", "h", "cw", "v", "v", "cw"];
+    let e: PhotoEdit = { ...DEFAULT_EDIT, crop: { x: 0.1, y: 0.2, w: 0.5, h: 0.6 } };
+    for (const op of ops) {
+      const next = apply(e, op);
+      for (const [u, v] of [
+        [0, 0],
+        [1, 0],
+        [0.3, 0.8],
+        [1, 1],
+      ] as const) {
+        const [bu, bv] = before(op, u, v);
+        const a = shown(next, u, v);
+        const b = shown(e, bu, bv);
+        expect(a[0]).toBeCloseTo(b[0], 9);
+        expect(a[1]).toBeCloseTo(b[1], 9);
+      }
+      e = next;
+    }
+  });
+
+  it("quatro giros, dois espelhos ou giro e volta = original", () => {
+    const crop = { x: 0.1, y: 0.2, w: 0.3, h: 0.4 };
+    const e: PhotoEdit = { rot: 1, flip: true, crop };
+    expect([1, 2, 3, 4].reduce((acc) => rotateEdit(acc, 1), e)).toEqual(e);
+    expect(flipEdit(flipEdit(e, "h"), "h")).toEqual(e);
+    expect(flipEdit(flipEdit(e, "v"), "v")).toEqual(e);
+    const back = rotateEdit(rotateEdit(e, 1), -1);
+    expect(back.rot).toBe(e.rot);
+    expect(back.crop!.x).toBeCloseTo(crop.x, 9);
+    expect(back.crop!.h).toBeCloseTo(crop.h, 9);
+  });
+
+  it("girar troca largura e altura; o corte reduz a parte exibida", () => {
+    const src = { width: 4000, height: 3000 };
+    expect(editedSize(src, { rot: 1, flip: false })).toEqual({ width: 3000, height: 4000 });
+    expect(editedSize(src, { rot: 0, flip: false, crop: { x: 0, y: 0, w: 0.5, h: 1 } })).toEqual({
+      width: 2000,
+      height: 3000,
+    });
+  });
+
+  it("coordenadas de textura: giro horário põe o canto de baixo à esquerda no topo", () => {
+    const uv = uvAffine({ rot: 1, flip: false });
+    expect(uv.o).toEqual([0, 1]);
+    expect(uv.x).toEqual([0, -1]);
+    expect(uv.y).toEqual([1, 0]);
+    // Sem ajustes, a janela do enquadramento passa direto.
+    const plain = uvAffine(null, { x: 0.25, y: 0, w: 0.5, h: 1 });
+    expect(plain).toEqual({ o: [0.25, 0], x: [0.5, 0], y: [0, 1] });
+  });
+
+  it("corte pede decodificação maior (até o tamanho original)", () => {
+    const src = { width: 4000, height: 3000 };
+    // Mesma largura exibida: a metade cortada precisa do dobro de px da original.
+    const full = editDecodeSize(src, null, { width: 500, height: 375 });
+    const half = editDecodeSize(
+      src,
+      { rot: 0, flip: false, crop: { x: 0, y: 0, w: 0.5, h: 1 } },
+      { width: 500, height: 750 },
+    );
+    expect(half.width).toBeCloseTo(full.width * 2, -1);
+    expect(editDecodeSize(src, null, { width: 9000, height: 9000 })).toEqual(src);
+  });
+
+  it("corte normalizado e ajuste padrão", () => {
+    expect(normalizeEditCrop({ x: 0, y: 0, w: 1, h: 1 })).toBeUndefined();
+    expect(normalizeEditCrop({ x: 0.9, y: -1, w: 0.5, h: 0.01 })).toEqual({ x: 0.5, y: 0, w: 0.5, h: 0.05 });
+    expect(isDefaultEdit(undefined)).toBe(true);
+    expect(isDefaultEdit({ rot: 0, flip: false, filter: DEFAULT_FILTER })).toBe(true);
+    expect(isDefaultEdit({ rot: 2, flip: false })).toBe(false);
+  });
+
+  it("o centro do enquadramento acompanha giro e espelho", () => {
+    expect(transformCenter(0.2, 0.3, "cw")).toEqual([0.7, 0.2]);
+    expect(transformCenter(0.2, 0.3, "ccw")).toEqual([0.3, 0.8]);
+    expect(transformCenter(0.2, 0.3, "h")).toEqual([0.8, 0.3]);
+  });
+
+  it("na grade, o layout automático usa a proporção da foto girada", () => {
+    const photos = [
+      { id: "a", size: { width: 1600, height: 900 } },
+      { id: "b", size: { width: 1600, height: 900 } },
+    ];
+    const turned = collageGeometry({ ...baseDesign, edits: { a: { rot: 1, flip: false } } }, photos, sq);
+    const win = turned.windows[turned.cells.findIndex((c) => c.slot === 0)]!;
+    // A janela é medida na foto já girada (retrato).
+    expect(win.w).toBeGreaterThan(0);
+    expect(turned.placed).toHaveLength(2);
+    expect(turned.placed.every((p) => p.angle === 0)).toBe(true);
+  });
+});
+
+describe("estilo livre", () => {
+  const photos = [
+    { id: "a", size: { width: 1200, height: 800 } },
+    { id: "b", size: { width: 800, height: 1200 } },
+    { id: "c", size: { width: 1000, height: 1000 } },
+  ];
+  const free: CollageDesign = { ...baseDesign, layoutId: "free" };
+
+  it("sem posições salvas, as fotos começam espalhadas dentro da saída", () => {
+    const items = freeItemsFor(free, photos, sq);
+    expect(items).toHaveLength(3);
+    for (const it of items) {
+      expect(it.x).toBeGreaterThan(0);
+      expect(it.x).toBeLessThan(1);
+      expect(Math.abs(it.rot)).toBeLessThanOrEqual(6);
+    }
+    // Determinístico: preview e export partem do mesmo lugar.
+    expect(freeItemsFor(free, photos, { width: 2000, height: 2000 })).toEqual(items);
+  });
+
+  it("cartões iniciais, já inclinados, não saem da colagem nem da célula", () => {
+    for (const out of [sq, { width: 1080, height: 1920 }, { width: 1920, height: 1080 }]) {
+      const geo = collageGeometry(free, photos, out);
+      for (const p of geo.placed) {
+        const c = Math.abs(Math.cos(p.angle));
+        const s = Math.abs(Math.sin(p.angle));
+        const halfW = p.hw * c + p.hh * s;
+        const halfH = p.hw * s + p.hh * c;
+        expect(p.cx - halfW).toBeGreaterThanOrEqual(0);
+        expect(p.cy - halfH).toBeGreaterThanOrEqual(0);
+        expect(p.cx + halfW).toBeLessThanOrEqual(out.width);
+        expect(p.cy + halfH).toBeLessThanOrEqual(out.height);
+      }
+    }
+  });
+
+  it("cartão mantém a proporção da foto e a área da escala", () => {
+    const box = freeBox({ x: 0.5, y: 0.5, scale: 0.5, rot: 30, z: 0 }, { width: 1600, height: 900 }, sq);
+    expect((box.hw * 2) / (box.hh * 2)).toBeCloseTo(16 / 9, 6);
+    expect(box.hw * 2 * box.hh * 2).toBeCloseTo(500 * 500, 3);
+    expect(box.angle).toBeCloseTo(Math.PI / 6, 9);
+  });
+
+  it("toque acerta o cartão girado e o de cima vence", () => {
+    const design: CollageDesign = {
+      ...free,
+      free: {
+        a: { x: 0.5, y: 0.5, scale: 0.6, rot: 45, z: 1 },
+        b: { x: 0.5, y: 0.5, scale: 0.3, rot: 0, z: 5 },
+        c: { x: 0.1, y: 0.1, scale: 0.1, rot: 0, z: 0 },
+      },
+    };
+    const geo = collageGeometry(design, photos, sq);
+    expect(geo.mode).toBe("free");
+    expect(geo.placed.map((p) => p.id)).toEqual(["c", "a", "b"]);
+    expect(photoAt(geo, 500, 500)?.id).toBe("b");
+    const a = geo.placed.find((p) => p.id === "a")!;
+    // Canto do retângulo sem giro fica fora do cartão girado 45°.
+    expect(insideBox(a, a.cx + a.hw * 0.98, a.cy - a.hh * 0.98)).toBe(false);
+    expect(photoAt(geo, 990, 990)).toBeNull();
+  });
+
+  it("limites e giro imantado", () => {
+    expect(clampFreeItem({ x: 2, y: -1, scale: 9, rot: 270, z: 3 })).toEqual({
+      x: 1,
+      y: 0,
+      scale: 1.6,
+      rot: -90,
+      z: 3,
+    });
+    expect(snapAngle(88)).toBe(90);
+    expect(snapAngle(-3)).toBe(0);
+    expect(snapAngle(20)).toBe(20);
+  });
+
+  it("cena: borda e sombra só no estilo livre; fundo só com imagem", () => {
+    const sources = { photo: () => null };
+    const withFrame = { ...free, frame: { border: 20, color: "#fff", shadow: 0.5 } };
+    const freeScene = buildScene(withFrame, photos, collageGeometry(withFrame, photos, sq), sq, sources);
+    expect(freeScene.items.every((i) => i.border > 0 && i.shadow > 0)).toBe(true);
+    expect(freeScene.backdrop).toBeNull();
+    const grid = { ...baseDesign, frame: withFrame.frame, backdrop: { id: "a", blur: 0.5, dim: 0.2 } };
+    const gridScene = buildScene(grid, photos, collageGeometry(grid, photos, sq), sq, {
+      ...sources,
+      backdrop: { key: "bg", source: {} as ImageBitmap, size: { width: 10, height: 10 } },
+    });
+    expect(gridScene.items.every((i) => i.border === 0 && i.shadow === 0)).toBe(true);
+    expect(gridScene.backdrop).toMatchObject({ key: "bg", blur: 0.5, dim: 0.2 });
   });
 });

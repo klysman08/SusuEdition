@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { LabeledValue, Section } from "@/components/common/Section";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
-import { createCollageRenderer, cropWindow, DEFAULT_CROP } from "@/engine/collage";
+import { createCollageRenderer, cropWindow, DEFAULT_CROP, uvAffine } from "@/engine/collage";
 import {
   FILTER_KEYS,
   FILTER_PRESET_IDS,
@@ -51,8 +51,23 @@ function usePresetThumbs(
         renderer.render({
           size,
           background: "#000000",
-          radius: 0,
-          cells: [{ rect: { x: 0, y: 0, w: size.width, h: size.height }, key: "thumb", source: bmp, window: window_ }],
+          items: [
+            {
+              key: "thumb",
+              source: bmp,
+              cx: size.width / 2,
+              cy: size.height / 2,
+              hw: size.width / 2,
+              hh: size.height / 2,
+              angle: 0,
+              border: 0,
+              borderColor: "#000000",
+              radius: 0,
+              shadow: 0,
+              uv: uvAffine(null, window_),
+              filter: null,
+            },
+          ],
           filter: resolveFilter({ preset: id, intensity: 1, adjust: NEUTRAL_ADJUST }),
         });
         target.width = size.width;

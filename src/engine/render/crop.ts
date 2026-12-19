@@ -26,6 +26,42 @@ export function normalizeCrop(c: ClipCrop | null | undefined): ClipCrop | undefi
   return isFullCrop(out) ? undefined : out;
 }
 
+/**
+ * Corte depois de arrastar uma alça (`hx`, `hy`: −1 = esquerda/cima, 1 = direita/baixo,
+ * 0 = não mexe nesse eixo) por `dx, dy` (fração da mídia). Com `k` (proporção
+ * largura/altura em fração da mídia) o corte mantém a proporção, preso ao canto oposto.
+ */
+export function resizeCrop(
+  start: ClipCrop,
+  hx: number,
+  hy: number,
+  dx: number,
+  dy: number,
+  k: number | null,
+  min = MIN_CROP,
+): ClipCrop {
+  let x0 = start.x;
+  let y0 = start.y;
+  let x1 = start.x + start.w;
+  let y1 = start.y + start.h;
+  if (k === null) {
+    if (hx < 0) x0 = clamp(x0 + dx, 0, x1 - min);
+    if (hx > 0) x1 = clamp(x1 + dx, x0 + min, 1);
+    if (hy < 0) y0 = clamp(y0 + dy, 0, y1 - min);
+    if (hy > 0) y1 = clamp(y1 + dy, y0 + min, 1);
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  const ax = hx < 0 ? x1 : x0;
+  const ay = hy < 0 ? y1 : y0;
+  const availW = hx < 0 ? ax : 1 - ax;
+  const availH = hy < 0 ? ay : 1 - ay;
+  const maxW = Math.min(availW, availH * k);
+  const minW = Math.min(maxW, Math.max(min, min * k));
+  const w = clamp(start.w + hx * dx, minW, maxW);
+  const h = w / k;
+  return { x: hx < 0 ? ax - w : ax, y: hy < 0 ? ay - h : ay, w, h };
+}
+
 /** Tamanho (px) da parte cortada. */
 export function croppedSize(size: Size, crop: ClipCrop | null | undefined): Size {
   return crop ? { width: size.width * crop.w, height: size.height * crop.h } : size;

@@ -11,6 +11,7 @@ import type { Size } from "@/engine/types";
 import { getExportPlatform } from "@/platform/export";
 import { getMediaBackend } from "@/platform/media";
 
+import { backdropMedia } from "../hooks";
 import { collageProjectStore } from "../store";
 import { errorMessage } from "@/lib/errors";
 
@@ -95,12 +96,30 @@ export async function runCollageExport(photos: readonly CollagePhoto[]): Promise
   });
 
   const backend = await getMediaBackend();
-  const { aspect, layoutId, margin, spacing, radius, background, crops, filter } = project;
+  const absolute = (id: string) => new URL(backend.mediaUrl(id), location.href).href;
+  const { aspect, layoutId, margin, spacing, radius, background, backdrop, crops, edits, free, frame, texts, filter } =
+    project;
+  const bd = backdropMedia(backdrop.id);
   try {
     handle = startCollageExport(
       {
-        design: { aspect, layoutId, margin, spacing, radius, background, crops, filter },
-        photos: photos.map((p) => ({ ...p, url: new URL(backend.mediaUrl(p.id), location.href).href })),
+        design: {
+          aspect,
+          layoutId,
+          margin,
+          spacing,
+          radius,
+          background,
+          backdrop,
+          crops,
+          edits,
+          free,
+          frame,
+          texts,
+          filter,
+        },
+        photos: photos.map((p) => ({ ...p, url: absolute(p.id) })),
+        backdrop: bd ? { url: absolute(bd.id), size: bd.size } : null,
         size,
         format: project.exportFormat,
         quality: project.jpegQuality,

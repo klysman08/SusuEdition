@@ -5,6 +5,8 @@ export interface CollageExportRequest {
   design: CollageDesign;
   /** Na ordem dos slots; `url` é lida pelo worker (protocolo `susu://` ou blob:). */
   photos: (CollagePhoto & { url: string })[];
+  /** Imagem de fundo (quando `design.backdrop.id` está definido e a mídia existe). */
+  backdrop: { url: string; size: Size } | null;
   size: Size;
   format: ImageFormat;
   /** JPEG: 0..1 */

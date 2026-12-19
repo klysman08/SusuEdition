@@ -1,11 +1,13 @@
-import { Sparkles } from "lucide-react";
+import { Shuffle, Sparkles } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Section } from "@/components/common/Section";
-import { layoutCells, layoutsFor, previewSize } from "@/engine/collage";
+import { isFreeLayout, layoutCells, layoutsFor, previewSize } from "@/engine/collage";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+import { enterFreeLayout, materializeFree } from "../actions";
 import { useCollage, useCollagePhotos } from "../hooks";
 import { collageProjectStore } from "../store";
 
@@ -32,7 +34,12 @@ export function LayoutPanel() {
     return id === "grid" ? t("collage.layouts.grid") : t("collage.layouts.auto");
   };
   // O id escolhido pode não existir para a quantidade atual: o motor cai no "auto".
-  const active = templates.some((tpl) => tpl.id === layoutId) ? layoutId : "auto";
+  const free = isFreeLayout(layoutId);
+  const active = free ? layoutId : templates.some((tpl) => tpl.id === layoutId) ? layoutId : "auto";
+  const reshuffle = () => {
+    collageProjectStore.getState().resetFree();
+    materializeFree();
+  };
 
   return (
     <div className="space-y-4">
@@ -47,6 +54,41 @@ export function LayoutPanel() {
           aria-label={t("collage.layoutTitle")}
           className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-4"
         >
+          <button
+            type="button"
+            role="radio"
+            aria-checked={free}
+            aria-label={t("collage.layouts.free")}
+            title={t("collage.layouts.free")}
+            onClick={enterFreeLayout}
+            className={cn(
+              "relative flex aspect-square items-center justify-center rounded-lg border p-1.5 transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+              free && "border-primary bg-primary/5 hover:bg-primary/10",
+            )}
+          >
+            <span className="relative block" style={{ width: thumbSize.width, height: thumbSize.height }}>
+              {[
+                { l: 8, t: 14, w: 46, h: 34, r: -8 },
+                { l: 44, t: 30, w: 40, h: 48, r: 7 },
+                { l: 14, t: 56, w: 42, h: 30, r: 3 },
+              ].map((c, i) => (
+                <span
+                  key={i}
+                  className={cn(
+                    "absolute rounded-[2px] shadow-sm ring-1 ring-background",
+                    free ? "bg-primary/70" : "bg-muted-foreground/35",
+                  )}
+                  style={{
+                    left: `${c.l}%`,
+                    top: `${c.t}%`,
+                    width: `${c.w}%`,
+                    height: `${c.h}%`,
+                    transform: `rotate(${c.r}deg)`,
+                  }}
+                />
+              ))}
+            </span>
+          </button>
           {templates.map((tpl) => {
             const cells = layoutCells(tpl.node, thumbSize, { margin: 0, gap: 2 });
             const on = tpl.id === active;
@@ -84,6 +126,15 @@ export function LayoutPanel() {
         </div>
         {active === "auto" && photos.length > 1 && (
           <p className="mt-3 text-xs text-muted-foreground">{t("collage.layoutAutoHint")}</p>
+        )}
+        {free && (
+          <div className="mt-3 space-y-2">
+            <p className="text-xs text-muted-foreground">{t("collage.layoutFreeHint")}</p>
+            <Button variant="outline" size="sm" onClick={reshuffle} disabled={photos.length === 0}>
+              <Shuffle />
+              {t("collage.reshuffle")}
+            </Button>
+          </div>
         )}
       </Section>
     </div>

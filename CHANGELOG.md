@@ -4,6 +4,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ## [Unreleased]
 
+### Added
+- **Collage: trocar fotos arrastando**: arrastar uma foto (mouse ou dedo) sobre outra troca as duas de lugar. A foto selecionada ganha uma alça para trocar, e segurar o dedo também inicia a troca. Uma miniatura acompanha o dedo e o destino fica destacado.
+- **Collage: estilo livre** (novo layout "Livre"): as fotos ficam soltas e levemente inclinadas, e dá para arrastar, redimensionar e girar cada uma (alça no canto, pinça com dois dedos, roda do mouse, Shift+roda ou teclado), trazer para frente e mandar para trás. Em Estilo: borda (largura e cor), cantos arredondados, sombra e fundo com cor sólida ou imagem (uma das fotos ou outra importada) com desfoque e escurecer. "Reorganizar fotos" volta ao arranjo inicial.
+- **Collage: ajustes por foto** (nova ferramenta "Foto", aberta com "Editar" na barra da foto selecionada): girar 90°, espelhar, virar de cabeça, recortar (livre, 1:1, 4:5, 3:4, 4:3, 16:9, 9:16) e filtro próprio de cada foto, por cima do filtro geral. O layout se adapta ao novo formato da foto, e "Original" desfaz tudo.
+- **Collage: textos** (nova ferramenta "Texto"): títulos e legendas com as mesmas fontes, cores e destaques dos textos do vídeo, posição e alinhamento; dá para arrastar o texto na prévia.
+- Prévia e exportação da colagem usam o mesmo renderizador WebGL, então ficam iguais.
+
 ## [0.9.7] — 2026-12-17 · Editor no celular
 
 ### Changed

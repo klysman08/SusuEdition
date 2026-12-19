@@ -203,8 +203,26 @@ function roundRect(ctx: Ctx2D, x: number, y: number, w: number, h: number, r: nu
   ctx.fill();
 }
 
-/** Desenha um texto no seu estado do momento. O canvas tem o tamanho do quadro. */
-export function drawText(ctx: Ctx2D, text: TextOverlay, state: TextFrameState, size: Size): void {
+/** O que define a aparência e o lugar de um texto (sem tempo nem animação). */
+export type TextLook = Pick<
+  TextOverlay,
+  "text" | "x" | "y" | "size" | "color" | "font" | "bold" | "style" | "accent" | "align"
+>;
+
+interface TextLayout {
+  px: number;
+  lines: string[];
+  widths: number[];
+  lineH: number;
+  blockW: number;
+  blockH: number;
+  pad: number;
+  /** Centro do bloco (px), já mantido dentro do quadro. */
+  cx: number;
+  cy: number;
+}
+
+function layoutText(ctx: Ctx2D, text: TextLook, size: Size): TextLayout {
   const short = Math.min(size.width, size.height);
   const px = text.size * short;
   ctx.font = fontString(text, px);
@@ -219,7 +237,25 @@ export function drawText(ctx: Ctx2D, text: TextOverlay, state: TextFrameState, s
   const halfW = blockW / 2 + pad;
   const halfH = blockH / 2 + pad;
   const cx = Math.min(size.width - halfW, Math.max(halfW, text.x * size.width));
-  const cy = Math.min(size.height - halfH, Math.max(halfH, text.y * size.height)) + state.dy * size.height;
+  const cy = Math.min(size.height - halfH, Math.max(halfH, text.y * size.height));
+  return { px, lines, widths, lineH, blockW, blockH, pad, cx, cy };
+}
+
+/** Caixa (px do quadro) que o texto ocupa, com a folga do estilo. */
+export function textBox(ctx: Ctx2D, text: TextLook, size: Size): { x: number; y: number; w: number; h: number } {
+  const l = layoutText(ctx, text, size);
+  const w = l.blockW + l.pad * 2;
+  const h = l.blockH + l.pad * 2;
+  return { x: l.cx - w / 2, y: l.cy - h / 2, w, h };
+}
+
+/** Estado de um texto parado e inteiro (colagem, prévia pausada). */
+export const STILL_TEXT: TextFrameState = { alpha: 1, scale: 1, dy: 0, chars: Infinity };
+
+/** Desenha um texto no seu estado do momento. O canvas tem o tamanho do quadro. */
+export function drawText(ctx: Ctx2D, text: TextLook, state: TextFrameState, size: Size): void {
+  const { px, lines, widths, lineH, blockW, blockH, pad, cx, cy: baseY } = layoutText(ctx, text, size);
+  const cy = baseY + state.dy * size.height;
 
   ctx.save();
   ctx.globalAlpha = clamp01(state.alpha);

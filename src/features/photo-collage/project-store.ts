@@ -2,11 +2,21 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 
 import {
   clampCrop,
+  clampFreeItem,
+  DEFAULT_BACKDROP,
+  DEFAULT_EDIT,
+  DEFAULT_FRAME,
   isDefaultCrop,
+  isDefaultEdit,
+  type Backdrop,
   type CellCrop,
   type CollageDesign,
   type CollageQuality,
+  type CollageText,
+  type FreeFrame,
+  type FreeItem,
   type ImageFormat,
+  type PhotoEdit,
 } from "@/engine/collage";
 import { DEFAULT_FILTER, type FilterAdjust, type FilterSettings } from "@/engine/render";
 
@@ -18,8 +28,25 @@ export interface CollageProjectState extends CollageDesign {
   /** Desktop: perguntar onde salvar (senão vai para Imagens/SusuEdition). */
   askDestination: boolean;
 
-  patch: (patch: Partial<Omit<CollageDesign, "crops" | "filter">>) => void;
+  patch: (patch: Partial<Omit<CollageDesign, "crops" | "filter" | "edits" | "free" | "texts">>) => void;
   setCrop: (id: string, crop: CellCrop | null) => void;
+  /** Ajustes de uma foto (`null` volta ao original). */
+  setEdit: (id: string, edit: PhotoEdit | null) => void;
+  /** Posição de uma foto no estilo livre (`null` volta à inicial). */
+  setFree: (id: string, item: FreeItem | null) => void;
+  /** Esquece as posições do estilo livre: as fotos voltam a se espalhar pelo layout. */
+  resetFree: () => void;
+  /** Grava várias posições do estilo livre de uma vez. */
+  setFreeMany: (items: Record<string, FreeItem>) => void;
+  /** Leva a foto para a camada de cima (`front`) ou de baixo (entre as posições gravadas). */
+  restack: (id: string, to: "front" | "back") => void;
+  patchFrame: (patch: Partial<FreeFrame>) => void;
+  patchBackdrop: (patch: Partial<Backdrop>) => void;
+  addText: (text: CollageText) => void;
+  patchText: (id: string, patch: Partial<Omit<CollageText, "id">>) => void;
+  removeText: (id: string) => void;
+  /** Esquece tudo o que é de uma foto que saiu da colagem. */
+  forgetPhoto: (id: string) => void;
   patchFilter: (patch: Partial<Omit<FilterSettings, "adjust">>) => void;
   setAdjust: (key: keyof FilterAdjust, value: number) => void;
   resetFilter: () => void;
@@ -37,8 +64,20 @@ export const DEFAULT_DESIGN: CollageDesign = {
   spacing: 0,
   radius: 0,
   background: "#ffffff",
+  backdrop: DEFAULT_BACKDROP,
   crops: {},
+  edits: {},
+  free: {},
+  frame: DEFAULT_FRAME,
+  texts: [],
   filter: DEFAULT_FILTER,
+};
+
+const without = <T>(rec: Record<string, T>, id: string): Record<string, T> => {
+  if (!(id in rec)) return rec;
+  const next = { ...rec };
+  delete next[id];
+  return next;
 };
 
 export function createCollageProjectStore(): CollageProjectStore {
@@ -52,16 +91,48 @@ export function createCollageProjectStore(): CollageProjectStore {
     patch: (patch) => set(patch),
     setCrop: (id, crop) =>
       set((s) => {
-        const crops = { ...s.crops };
-        if (!crop || isDefaultCrop(crop)) delete crops[id];
-        else crops[id] = crop;
-        return { crops };
+        if (!crop || isDefaultCrop(crop)) return { crops: without(s.crops, id) };
+        return { crops: { ...s.crops, [id]: crop } };
       }),
+    setEdit: (id, edit) =>
+      set((s) => {
+        if (!edit || isDefaultEdit(edit)) return { edits: without(s.edits, id) };
+        return { edits: { ...s.edits, [id]: edit } };
+      }),
+    setFree: (id, item) =>
+      set((s) => (item ? { free: { ...s.free, [id]: clampFreeItem(item) } } : { free: without(s.free, id) })),
+    resetFree: () => set({ free: {} }),
+    setFreeMany: (items) => set((s) => ({ free: { ...s.free, ...items } })),
+    restack: (id, to) =>
+      set((s) => {
+        const item = s.free[id];
+        if (!item) return {};
+        const zs = Object.values(s.free).map((it) => it.z);
+        const z = to === "front" ? Math.max(...zs) + 1 : Math.min(...zs) - 1;
+        return { free: { ...s.free, [id]: { ...item, z } } };
+      }),
+    patchFrame: (patch) => set((s) => ({ frame: { ...s.frame, ...patch } })),
+    patchBackdrop: (patch) => set((s) => ({ backdrop: { ...s.backdrop, ...patch } })),
+    addText: (text) => set((s) => ({ texts: [...s.texts, text] })),
+    patchText: (id, patch) => set((s) => ({ texts: s.texts.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
+    removeText: (id) => set((s) => ({ texts: s.texts.filter((t) => t.id !== id) })),
+    forgetPhoto: (id) =>
+      set((s) => ({
+        crops: without(s.crops, id),
+        edits: without(s.edits, id),
+        free: without(s.free, id),
+        backdrop: s.backdrop.id === id ? { ...s.backdrop, id: null } : s.backdrop,
+      })),
     patchFilter: (patch) => set((s) => ({ filter: { ...s.filter, ...patch } })),
     setAdjust: (key, value) => set((s) => ({ filter: { ...s.filter, adjust: { ...s.filter.adjust, [key]: value } } })),
     resetFilter: () => set({ filter: DEFAULT_FILTER }),
     setExport: (patch) => set(patch),
   }));
+}
+
+/** Ajustes atuais de uma foto. */
+export function editOf(state: Pick<CollageDesign, "edits">, id: string): PhotoEdit {
+  return state.edits[id] ?? DEFAULT_EDIT;
 }
 
 /** Enquadramento válido para a célula atual (ou `null` se for o padrão). */

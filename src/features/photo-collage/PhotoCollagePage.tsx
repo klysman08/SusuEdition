@@ -1,4 +1,5 @@
 import { AnimateIcon } from "@animate-ui/react/icons";
+import { Type } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
@@ -16,22 +17,30 @@ import { isWideScreen } from "@/lib/screen";
 import { dragRegion } from "@/platform/window";
 
 import { CollageCanvas } from "./components/CollageCanvas";
+import { CropPhotoDialog } from "./components/CropPhotoDialog";
 import { FiltersPanel } from "./components/FiltersPanel";
 import { FormatPanel } from "./components/FormatPanel";
 import { LayoutPanel } from "./components/LayoutPanel";
+import { PhotoPanel } from "./components/PhotoPanel";
 import { StylePanel } from "./components/StylePanel";
+import { TextPanel } from "./components/TextPanel";
 import { CollageExportPanel } from "./export/CollageExportPanel";
 import { useCollage } from "./hooks";
 import { collageMediaStore } from "./store";
 
-type ToolId = "photos" | "format" | "layout" | "spacing" | "filters" | "export";
+type ToolId = "photos" | "format" | "layout" | "spacing" | "text" | "filters" | "photo" | "export";
+type BarTool = Exclude<ToolId, "export" | "photo">;
 
-/** Ferramentas da barra inferior, na ordem do fluxo ("export" fica no topo, como no vídeo). */
-const TOOLS: { id: Exclude<ToolId, "export">; icon: AnimatedIcon }[] = [
+/**
+ * Ferramentas da barra inferior, na ordem do fluxo ("export" fica no topo, como no vídeo;
+ * "photo" abre pela foto selecionada na prévia).
+ */
+const TOOLS: { id: BarTool; icon: AnimatedIcon }[] = [
   { id: "photos", icon: Image },
   { id: "format", icon: RectangleVertical },
   { id: "layout", icon: LayoutDashboard },
   { id: "spacing", icon: SpacingIcon },
+  { id: "text", icon: Type },
   { id: "filters", icon: Sparkles },
 ];
 
@@ -53,11 +62,12 @@ function SpacingIcon({ className }: { className?: string }) {
 }
 
 /** Próxima ferramenta do fluxo (depois de "Filtros" vem "Exportar"). */
-const NEXT: Record<Exclude<ToolId, "export">, ToolId> = {
+const NEXT: Record<BarTool, ToolId> = {
   photos: "format",
   format: "layout",
   layout: "spacing",
-  spacing: "filters",
+  spacing: "text",
+  text: "filters",
   filters: "export",
 };
 
@@ -102,17 +112,22 @@ function Editor() {
   const hasFilter = useCollage(
     (s) => s.filter.preset !== "none" || Object.values(s.filter.adjust).some((v) => v !== 0),
   );
-  const hasSpacing = useCollage((s) => s.margin > 0 || s.spacing > 0 || s.radius > 0);
+  const hasStyle = useCollage(
+    (s) => s.margin > 0 || s.spacing > 0 || s.radius > 0 || !!s.backdrop.id || s.frame.border > 0,
+  );
+  const hasText = useCollage((s) => s.texts.length > 0);
 
   const panels: Record<ToolId, ReactNode> = {
     photos: <MediaLibrary store={collageMediaStore} imagesOnly embedded />,
     format: <FormatPanel />,
     layout: <LayoutPanel />,
     spacing: <StylePanel />,
+    text: <TextPanel />,
     filters: <FiltersPanel />,
+    photo: <PhotoPanel />,
     export: <CollageExportPanel />,
   };
-  const next = tool && tool !== "export" ? NEXT[tool] : null;
+  const next = tool && tool !== "export" && tool !== "photo" ? NEXT[tool] : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -136,7 +151,7 @@ function Editor() {
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className="relative flex min-h-[34dvh] min-w-0 flex-1 flex-col bg-zinc-950 p-2 sm:p-4 lg:min-h-0">
-          <CollageCanvas fill onAddPhotos={() => setTool("photos")} />
+          <CollageCanvas fill onAddPhotos={() => setTool("photos")} onOpenTool={setTool} />
         </div>
 
         {tool && (
@@ -163,11 +178,12 @@ function Editor() {
           id,
           icon,
           label: t(`photoCollage.steps.${id}.title`),
-          dot: (id === "filters" && hasFilter) || (id === "spacing" && hasSpacing),
+          dot: (id === "filters" && hasFilter) || (id === "spacing" && hasStyle) || (id === "text" && hasText),
         }))}
-        active={tool === "export" ? null : tool}
+        active={tool === "export" || tool === "photo" ? null : tool}
         onSelect={setTool}
       />
+      <CropPhotoDialog />
     </div>
   );
 }
