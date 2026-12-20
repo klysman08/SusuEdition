@@ -14,6 +14,7 @@ import { X } from "@/components/animate-ui/icons/x";
 import { WindowControls } from "@/components/common/WindowControls";
 import { Button } from "@/components/ui/button";
 import { ScrollContainerContext } from "@/lib/scroll-container";
+import { useBackClose } from "@/lib/use-back-close";
 import { cn } from "@/lib/utils";
 import { dragRegion } from "@/platform/window";
 
@@ -59,6 +60,8 @@ export function EditorPanel({
   children: ReactNode;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  // Celular: o Voltar fecha a gaveta da ferramenta antes de sair do editor.
+  useBackClose(onClose);
   return (
     <aside
       aria-label={title}

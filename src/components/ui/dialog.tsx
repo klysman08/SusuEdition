@@ -2,6 +2,7 @@ import * as React from "react"
 import { cn } from "cn"
 import { Dialog as DialogPrimitive } from "@animate-ui/react/primitives/radix-ui"
 
+import { BackDismiss } from "@/components/common/BackDismiss"
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
 
@@ -65,6 +66,7 @@ function DialogContent({
         {...props}
       >
         {children}
+        <BackDismiss />
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
             <Button

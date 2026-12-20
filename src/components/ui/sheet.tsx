@@ -4,6 +4,7 @@ import * as React from "react"
 import { cn } from "cn"
 import { Dialog as SheetPrimitive } from "@animate-ui/react/primitives/radix-ui"
 
+import { BackDismiss } from "@/components/common/BackDismiss"
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
 
@@ -68,6 +69,7 @@ function SheetContent({
         {...props}
       >
         {children}
+        <BackDismiss />
         {showCloseButton && (
           <SheetPrimitive.Close data-slot="sheet-close" asChild>
             <Button

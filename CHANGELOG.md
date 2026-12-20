@@ -14,6 +14,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ### Fixed
 - **Android: fotos e vídeos "não encontrados" ao reabrir um projeto** depois de fechar o app: o acesso às mídias escolhidas no seletor do sistema agora é mantido, então projetos de vídeo e colagens reabrem com tudo. Vale para mídias adicionadas a partir desta versão.
+- **Android: o Voltar saía da tela com um diálogo aberto**: agora ele fecha primeiro o que estiver por cima (diálogo, gaveta, menu, lista de opções ou o painel da ferramenta no editor), uma camada por vez. Sem nada aberto, continua voltando para a tela anterior.
 
 ## [0.9.7] — 2026-12-17 · Editor no celular
 

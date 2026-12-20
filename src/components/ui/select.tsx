@@ -3,6 +3,8 @@
 import * as React from "react"
 import { cn } from "cn"
 import { Select as SelectPrimitive } from "@animate-ui/react/primitives/radix-ui"
+
+import { BackDismiss } from "@/components/common/BackDismiss"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
 function Select({
@@ -84,6 +86,7 @@ function SelectContent({
           {children}
         </SelectPrimitive.Viewport>
         <SelectScrollDownButton />
+        <BackDismiss />
       </SelectPrimitive.Content>
     </SelectPrimitive.Portal>
   )
