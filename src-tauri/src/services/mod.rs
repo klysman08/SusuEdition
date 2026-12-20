@@ -6,6 +6,7 @@
 //! - `image`       — EXIF, dimensões e thumbnails de fotos
 //! - `jobs`        — fila paralela de processamento
 //! - `project`     — projetos salvos (JSON em disco)
+//! - `uri_access`  — Android: leitura das mídias escolhidas mantida depois que o app fecha
 //!
 //! Planejado: `waveform` e `beat` (M2).
 
@@ -18,3 +19,4 @@ pub mod jobs;
 pub mod media_types;
 pub mod project;
 pub mod registry;
+pub mod uri_access;

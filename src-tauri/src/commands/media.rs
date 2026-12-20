@@ -28,6 +28,12 @@ pub async fn media_register<R: Runtime>(
     uris: Vec<String>,
 ) -> AppResult<Vec<RegisterOutcome>> {
     tauri::async_runtime::spawn_blocking(move || {
+        // Android: sem isso, a mídia só reabre (projeto salvo, colagem) enquanto o app
+        // não for fechado. Reabrir chama de novo, o que não muda nada.
+        let kept = crate::services::uri_access::persist_read_access(&uris);
+        if kept > 0 {
+            log::debug!("acesso persistente a {kept} de {} mídias", uris.len());
+        }
         let registry = tauri::Manager::state::<MediaRegistry>(&app);
         uris.into_iter()
             .map(|uri| match registry.register(&app, &uri) {

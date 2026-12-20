@@ -11,6 +11,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 - **Collage: textos** (nova ferramenta "Texto"): títulos e legendas com as mesmas fontes, cores e destaques dos textos do vídeo, posição e alinhamento; dá para arrastar o texto na prévia.
 - Prévia e exportação da colagem usam o mesmo renderizador WebGL, então ficam iguais.
 
+### Fixed
+- **Android: fotos e vídeos "não encontrados" ao reabrir um projeto** depois de fechar o app: o acesso às mídias escolhidas no seletor do sistema agora é mantido, então projetos de vídeo e colagens reabrem com tudo. Vale para mídias adicionadas a partir desta versão.
+
 ## [0.9.7] — 2026-12-17 · Editor no celular
 
 ### Changed
