@@ -104,10 +104,23 @@ jobs:
             pnpm tauri icon src-tauri/icons/icon.png
           fi
 
+      # Antes do build (que leva ~10 min): sem a keystore certa não adianta compilar.
+      - name: Conferir keystore
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash scripts/android-signing.sh check
+
       - name: Build APK (release, não assinado)
         # arm64 + armv7 cobrem os aparelhos reais; x86_64 (emuladores) fica de fora do release.
         run: pnpm tauri android build --apk --target aarch64 --target armv7
 
+      # Sempre com a keystore fixa: o Android só instala uma atualização assinada pelo mesmo
+      # certificado. Até a 0.9.7 faltavam os secrets e cada release saía com uma chave
+      # temporária, então nenhum APK instalava por cima do anterior. Agora falha em vez disso.
       - name: Assinar APK
         id: sign
         shell: bash
@@ -118,23 +131,11 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          BT="$ANDROID_HOME/build-tools/35.0.0"
           UNSIGNED=$(find src-tauri/gen/android/app/build/outputs/apk -name "*release*.apk" | head -n 1)
+          [ -n "$UNSIGNED" ] || { echo "::error::APK de release não encontrado."; exit 1; }
           echo "APK gerado: $UNSIGNED"
-          if [ -n "${KEYSTORE_BASE64}" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > release.jks
-          else
-            echo "::warning::Secrets de keystore ausentes — assinando com chave temporária (não permite atualizar por cima de versões anteriores)."
-            KEYSTORE_PASSWORD=temporary KEY_PASSWORD=temporary KEY_ALIAS=susu
-            keytool -genkeypair -v -keystore release.jks -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" \
-              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SusuEdition CI"
-          fi
-          "$BT/zipalign" -f -p 4 "$UNSIGNED" aligned.apk
           OUT="SusuEdition_${GITHUB_REF_NAME}_android.apk"
-          "$BT/apksigner" sign --ks release.jks --ks-pass "pass:$KEYSTORE_PASSWORD" --key-pass "pass:$KEY_PASSWORD" \
-            --ks-key-alias "$KEY_ALIAS" --out "$OUT" aligned.apk
-          "$BT/apksigner" verify "$OUT"
-          rm -f release.jks
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0" bash scripts/android-signing.sh sign "$UNSIGNED" "$OUT"
           echo "path=$OUT" >> "$GITHUB_OUTPUT"
 
       - uses: softprops/action-gh-release@v2

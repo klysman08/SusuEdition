@@ -197,7 +197,7 @@ The [release workflow](.github/workflows/release.yml) builds the **`.exe` (NSIS)
 
 ### APK signing
 
-Without configuration, CI signs the APK with a temporary key (it installs fine but **cannot update** a previous install). For a stable signature, create a keystore once and keep it safe:
+Every release must be signed with the **same** keystore: Android only installs an update signed by the same certificate. CI refuses to build the APK without it (up to 0.9.7 it fell back to a temporary key, so no release could be installed over the previous one). Create the keystore once and keep it safe:
 
 ```bash
 keytool -genkeypair -v -keystore susuedition.jks -alias susuedition -keyalg RSA -keysize 2048 -validity 10000
@@ -211,6 +211,10 @@ Then add these repository secrets (Settings → Secrets and variables → Action
 | `ANDROID_KEYSTORE_PASSWORD` | keystore password |
 | `ANDROID_KEY_ALIAS` | `susuedition` |
 | `ANDROID_KEY_PASSWORD` | key password |
+
+`scripts/android-signing.sh` signs the APK and fails if the certificate is not the expected one (its SHA-256 is pinned in the script). Before tagging a release, run **Actions → Conferir assinatura Android** (`gh workflow run android-signing.yml`) to check the secrets without building.
+
+For local builds, put the same keystore in `~/.susuedition-keys/keystore.properties` (`storeFile`, `password`, `keyAlias`): debug and release builds are then signed like the published APK and install over each other.
 
 > ⚠️ Never commit the keystore. If it is lost, you can no longer publish updates for the same app.
 
