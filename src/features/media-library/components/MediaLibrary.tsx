@@ -21,6 +21,7 @@ export function MediaLibrary({
   onOpenItem,
   imagesOnly = false,
   embedded = false,
+  compact = false,
 }: {
   store: MediaLibraryStore;
   onOpenItem?: (id: string) => void;
@@ -28,6 +29,8 @@ export function MediaLibrary({
   imagesOnly?: boolean;
   /** Dentro de um painel estreito com rolagem própria (editor de vídeo). */
   embedded?: boolean;
+  /** Convite vazio mais baixo (quando há mais conteúdo na tela, como as colagens salvas). */
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   const count = useLibrary(store, (s) => s.order.length);
@@ -106,7 +109,10 @@ export function MediaLibrary({
         <button
           type="button"
           onClick={() => void pick()}
-          className="group flex w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-4 py-8 text-center transition-colors outline-none hover:border-primary/50 hover:bg-primary/[0.03] focus-visible:ring-2 focus-visible:ring-ring sm:gap-4 sm:px-6 sm:py-16 md:py-24"
+          className={cn(
+            "group flex w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-4 text-center transition-colors outline-none hover:border-primary/50 hover:bg-primary/[0.03] focus-visible:ring-2 focus-visible:ring-ring sm:gap-4 sm:px-6",
+            compact ? "py-6 sm:py-8" : "py-8 sm:py-16 md:py-24",
+          )}
         >
           <span className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary transition-transform group-hover:scale-105 sm:size-14 sm:rounded-2xl">
             <ImagePlus className="size-5 sm:size-7" aria-hidden />

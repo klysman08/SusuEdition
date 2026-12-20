@@ -20,14 +20,24 @@ import {
 } from "@/engine/collage";
 import { DEFAULT_FILTER, type FilterAdjust, type FilterSettings } from "@/engine/render";
 
-export interface CollageProjectState extends CollageDesign {
+/** Opções de export (guardadas junto com a colagem). */
+export interface CollageExportSettings {
   exportFormat: ImageFormat;
   /** JPEG, 0.6..1 */
   jpegQuality: number;
   exportQuality: CollageQuality;
   /** Desktop: perguntar onde salvar (senão vai para Imagens/SusuEdition). */
   askDestination: boolean;
+}
 
+export const DEFAULT_EXPORT_SETTINGS: CollageExportSettings = {
+  exportFormat: "jpeg",
+  jpegQuality: 0.92,
+  exportQuality: "high",
+  askDestination: false,
+};
+
+export interface CollageProjectState extends CollageDesign, CollageExportSettings {
   patch: (patch: Partial<Omit<CollageDesign, "crops" | "filter" | "edits" | "free" | "texts">>) => void;
   setCrop: (id: string, crop: CellCrop | null) => void;
   /** Ajustes de uma foto (`null` volta ao original). */
@@ -50,9 +60,11 @@ export interface CollageProjectState extends CollageDesign {
   patchFilter: (patch: Partial<Omit<FilterSettings, "adjust">>) => void;
   setAdjust: (key: keyof FilterAdjust, value: number) => void;
   resetFilter: () => void;
-  setExport: (
-    patch: Partial<Pick<CollageProjectState, "exportFormat" | "jpegQuality" | "exportQuality" | "askDestination">>,
-  ) => void;
+  setExport: (patch: Partial<CollageExportSettings>) => void;
+  /** Carrega uma colagem salva (design e opções de export completos). */
+  hydrate: (design: CollageDesign, exportSettings: CollageExportSettings) => void;
+  /** Volta tudo ao padrão (colagem nova). */
+  reset: () => void;
 }
 
 export type CollageProjectStore = StoreApi<CollageProjectState>;
@@ -83,10 +95,7 @@ const without = <T>(rec: Record<string, T>, id: string): Record<string, T> => {
 export function createCollageProjectStore(): CollageProjectStore {
   return createStore<CollageProjectState>()((set) => ({
     ...DEFAULT_DESIGN,
-    exportFormat: "jpeg",
-    jpegQuality: 0.92,
-    exportQuality: "high",
-    askDestination: false,
+    ...DEFAULT_EXPORT_SETTINGS,
 
     patch: (patch) => set(patch),
     setCrop: (id, crop) =>
@@ -127,7 +136,21 @@ export function createCollageProjectStore(): CollageProjectStore {
     setAdjust: (key, value) => set((s) => ({ filter: { ...s.filter, adjust: { ...s.filter.adjust, [key]: value } } })),
     resetFilter: () => set({ filter: DEFAULT_FILTER }),
     setExport: (patch) => set(patch),
+    hydrate: (design, exportSettings) => set({ ...design, ...exportSettings }),
+    reset: () => set({ ...DEFAULT_DESIGN, ...DEFAULT_EXPORT_SETTINGS }),
   }));
+}
+
+const DESIGN_KEYS = Object.keys(DEFAULT_DESIGN) as (keyof CollageDesign)[];
+const EXPORT_KEYS = Object.keys(DEFAULT_EXPORT_SETTINGS) as (keyof CollageExportSettings)[];
+
+/** Só os campos do design (sem opções de export nem ações). */
+export function pickDesign(state: CollageDesign): CollageDesign {
+  return Object.fromEntries(DESIGN_KEYS.map((k) => [k, state[k]])) as unknown as CollageDesign;
+}
+
+export function pickExportSettings(state: CollageExportSettings): CollageExportSettings {
+  return Object.fromEntries(EXPORT_KEYS.map((k) => [k, state[k]])) as unknown as CollageExportSettings;
 }
 
 /** Ajustes atuais de uma foto. */

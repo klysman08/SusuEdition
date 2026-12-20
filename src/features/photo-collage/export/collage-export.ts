@@ -3,15 +3,19 @@ import { createStore } from "zustand/vanilla";
 import {
   collageFileName,
   collageSize,
+  previewSize,
   startCollageExport,
   type CollageExportHandle,
+  type CollageExportRequest,
   type CollagePhoto,
+  type ImageFormat,
 } from "@/engine/collage";
 import type { Size } from "@/engine/types";
 import { getExportPlatform } from "@/platform/export";
 import { getMediaBackend } from "@/platform/media";
 
 import { backdropMedia } from "../hooks";
+import { pickDesign } from "../project-store";
 import { collageProjectStore } from "../store";
 import { errorMessage } from "@/lib/errors";
 
@@ -71,6 +75,46 @@ export function currentExportSize(): Size {
 
 const CHUNK = 8 * 1024 * 1024;
 
+/** Pedido de export para o estado atual da colagem, num tamanho e formato. */
+async function exportRequest(
+  photos: readonly CollagePhoto[],
+  size: Size,
+  format: ImageFormat,
+  quality: number,
+): Promise<CollageExportRequest> {
+  const project = collageProjectStore.getState();
+  const backend = await getMediaBackend();
+  const absolute = (id: string) => new URL(backend.mediaUrl(id), location.href).href;
+  const bd = backdropMedia(project.backdrop.id);
+  return {
+    design: pickDesign(project),
+    photos: photos.map((p) => ({ ...p, url: absolute(p.id) })),
+    backdrop: bd ? { url: absolute(bd.id), size: bd.size } : null,
+    size,
+    format,
+    quality,
+  };
+}
+
+/**
+ * Miniatura da colagem atual (data URL JPEG com `maxSide` px no lado maior), feita no
+ * mesmo Worker do export. Vai no resumo da colagem salva para a lista de colagens.
+ */
+export async function renderCollageCover(photos: readonly CollagePhoto[], maxSide = 480): Promise<string | null> {
+  if (photos.length === 0) return null;
+  const { aspect } = collageProjectStore.getState();
+  const size = previewSize(aspect, { width: maxSide, height: maxSide }, maxSide);
+  const end = await startCollageExport(await exportRequest(photos, size, "jpeg", 0.8), () => {}).finished;
+  if (end.type !== "done") return null;
+  const blob = new Blob([end.bytes as BlobPart], { type: "image/jpeg" });
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(blob);
+  });
+}
+
 /** Gera e salva a colagem (estado em `collageExportStore`). */
 export async function runCollageExport(photos: readonly CollagePhoto[]): Promise<void> {
   if (handle || photos.length === 0) return;
@@ -95,40 +139,11 @@ export async function runCollageExport(photos: readonly CollagePhoto[]): Promise
     fileName,
   });
 
-  const backend = await getMediaBackend();
-  const absolute = (id: string) => new URL(backend.mediaUrl(id), location.href).href;
-  const { aspect, layoutId, margin, spacing, radius, background, backdrop, crops, edits, free, frame, texts, filter } =
-    project;
-  const bd = backdropMedia(backdrop.id);
   try {
-    handle = startCollageExport(
-      {
-        design: {
-          aspect,
-          layoutId,
-          margin,
-          spacing,
-          radius,
-          background,
-          backdrop,
-          crops,
-          edits,
-          free,
-          frame,
-          texts,
-          filter,
-        },
-        photos: photos.map((p) => ({ ...p, url: absolute(p.id) })),
-        backdrop: bd ? { url: absolute(bd.id), size: bd.size } : null,
-        size,
-        format: project.exportFormat,
-        quality: project.jpegQuality,
-      },
-      (m) => {
-        if (m.type === "progress") collageExportStore.setState({ loaded: m.loaded, total: m.total });
-        else collageExportStore.setState({ status: "encoding" });
-      },
-    );
+    handle = startCollageExport(await exportRequest(photos, size, project.exportFormat, project.jpegQuality), (m) => {
+      if (m.type === "progress") collageExportStore.setState({ loaded: m.loaded, total: m.total });
+      else collageExportStore.setState({ status: "encoding" });
+    });
     const end = await handle.finished;
     handle = null;
     if (end.type !== "done") {
