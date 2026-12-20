@@ -4,6 +4,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ## [Unreleased]
 
+## [0.9.8] — 2026-12-20 · Colagens
+
 ### Added
 - **Collage: trocar fotos arrastando**: arrastar uma foto (mouse ou dedo) sobre outra troca as duas de lugar. A foto selecionada ganha uma alça para trocar, e segurar o dedo também inicia a troca. Uma miniatura acompanha o dedo e o destino fica destacado.
 - **Collage: estilo livre** (novo layout "Livre"): as fotos ficam soltas e levemente inclinadas, e dá para arrastar, redimensionar e girar cada uma (alça no canto, pinça com dois dedos, roda do mouse, Shift+roda ou teclado), trazer para frente e mandar para trás. Em Estilo: borda (largura e cor), cantos arredondados, sombra e fundo com cor sólida ou imagem (uma das fotos ou outra importada) com desfoque e escurecer. "Reorganizar fotos" volta ao arranjo inicial.
