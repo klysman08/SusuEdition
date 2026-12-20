@@ -1,6 +1,6 @@
 [package]
 name = "susuedition"
-version = "0.9.7"
+version = "0.9.8"
 description = "SusuEdition — editor de vídeos e fotos"
 authors = ["klysman08"]
 license = "UNLICENSED"
