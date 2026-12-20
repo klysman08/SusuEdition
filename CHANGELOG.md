@@ -14,6 +14,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ### Fixed
 - **Android: fotos e vídeos "não encontrados" ao reabrir um projeto** depois de fechar o app: o acesso às mídias escolhidas no seletor do sistema agora é mantido, então projetos de vídeo e colagens reabrem com tudo. Vale para mídias adicionadas a partir desta versão.
+- **Android: aparelhos com páginas de memória de 16 KB**: a biblioteca nativa do app agora é alinhada a 16 KB. Antes, em aparelhos com Android 15+ configurados assim, ela não carregava e o app fechava ao abrir.
 - **Android: o APK da release não instalava por cima da versão anterior**: até a 0.9.7 cada release saía assinada com uma chave temporária diferente. Agora todas usam a mesma chave, e a release falha se ela não estiver configurada. **Quem tem a 0.9.7 ou anterior instalada precisa desinstalar uma vez** antes de instalar esta versão (projetos salvos no aparelho são apagados junto); daqui em diante as atualizações instalam por cima.
 - **Android: o Voltar saía da tela com um diálogo aberto**: agora ele fecha primeiro o que estiver por cima (diálogo, gaveta, menu, lista de opções ou o painel da ferramenta no editor), uma camada por vez. Sem nada aberto, continua voltando para a tela anterior.
 
