@@ -34,7 +34,7 @@ Drop in your photos, videos and a song — SusuEdition finds the beats and cuts 
 
 | Feature | What it does |
 | --- | --- |
-| **Beat sync** | Detects BPM and beats (Rust on desktop, TypeScript in the browser) and places every cut on a beat. Four styles: **Dynamic**, **Steady**, **Bars** and **Accents**, with adjustable flexibility. |
+| **Beat sync** | Detects tempo, beats, bars and song sections (Rust in the app, a simpler TypeScript version in the browser) and makes every item last 1, 2, 4 or 8 beats, cutting on strong beats and on section changes. Four styles: **Dynamic**, **Steady**, **Bars** and **Accents**, plus a fixed number of beats per item. |
 | **Song map** | Energy, bars and section changes (chorus, drop, break) drawn under the timeline, so the edit follows the song. |
 | **Full-screen editor** | Always-visible preview, media + audio timeline, and a tool bar (Media, Music, Rhythm, Audio, Filters, Format). |
 | **Manual timing** | Drag cut handles (snaps to beats and the playhead), reorder clips, ±0.1 s nudges, split at playhead (`S`), music markers (`M`). |

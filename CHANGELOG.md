@@ -4,6 +4,35 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ## [Unreleased]
 
+## [0.9.9] — 2026-12-23 · Ritmo e Android
+
+### Added
+- **Cortes na batida: "Trocar a cada"** 1, 2, 4 ou 8 batidas, ou automático. Nos estilos que acompanham a energia da música, é a média: menos batidas no refrão, mais no verso.
+- **Cortes na batida: "Início do compasso"**, para corrigir quando os cortes caem na batida errada do compasso.
+- **Efeitos** (em Filtros): clarão na batida, cores separadas (aberração cromática) e grão de filme, além do pulsar e das barras de cinema. O clarão nunca pisca mais rápido que o limite seguro.
+- **Aviso "N mídias ficaram fora do vídeo"** com o botão "Incluir todas", que encurta cada mídia ou usa mais da música para caberem todas (dá para desfazer).
+- **Mapa da timeline**: uma faixa com o vídeo inteiro acima da timeline, para ir direto a qualquer ponto em projetos longos.
+- **Android: salvar na galeria**. Vídeos, colagens e áudios vão direto para a pasta SusuEdition da galeria (Android 10+); "Perguntar onde salvar" continua disponível. Ao terminar, há um botão **Compartilhar**.
+- **Android: exportar com o app fora da tela**. A exportação continua com outro app aberto ou a tela apagada e mostra o andamento numa notificação. Na primeira vez o Android pede permissão para notificações; sem ela, a exportação continua igual, só que sem o aviso.
+- **Android: resposta tátil** ao passar por cada corte na timeline, ao grudar numa batida e ao reordenar.
+
+### Changed
+- **Cortes na batida refeitos**, da detecção à escolha de cada corte. O app agora reconhece o tempo 1 de cada compasso (4/4 e 3/4), a entrada do refrão e as pausas, e cada mídia dura 1, 2, 4 ou 8 batidas. Antes os cortes caíam com frequência na caixa (tempos 2 e 4). Reggaeton, baião e house, que saíam no andamento ou na fase errada, também foram corrigidos. As músicas já usadas são analisadas de novo ao abrir o projeto.
+- **Cortes na exportação** caem no quadro mais próximo da batida (antes, até um quadro depois).
+- **Projetos com centenas de mídias**: a timeline só desenha o que está visível, as miniaturas não travam mais a rolagem e a exportação limita quantas fotos decodifica ao mesmo tempo, para conter o uso de memória.
+- **Editor no celular**: com uma mídia selecionada, as ações dela tomam o lugar da barra de ferramentas; os ajustes abrem numa gaveta que se fecha arrastando para baixo; movimento, transição e filtro são escolhidos em tiras com ícones.
+- **Início no celular**: os botões de criar ficaram compactos e os projetos recentes aparecem logo abaixo.
+- **Android: barras do sistema** acompanham o tema do app.
+- **Exportar** fica sempre visível no rodapé do painel, sem precisar rolar.
+- **"Recortar" e "Aparar"**: recortar escolhe a parte da imagem que aparece; aparar escolhe o trecho do vídeo. Antes os nomes estavam trocados.
+- **Ajustes que vão do negativo ao positivo** (brilho, contraste…) são preenchidos a partir do zero.
+
+### Fixed
+- **Músicas em M4A/AAC**: as batidas ficavam cerca de 20 ms atrasadas, porque o silêncio que o codificador põe no começo não era descontado.
+- **Tamanho do arquivo na exportação** aparecia como máximo, mas o codificador de alguns celulares passa do previsto: agora é "estimado", e o aviso de pouco espaço tem mais folga.
+- **Android: prévia preta** nos ajustes de um vídeo, até tocar nele.
+- **Chiado agudo confundido com batida**: a redução da taxa de amostragem na análise deixava os agudos virarem ruído na faixa analisada.
+
 ## [0.9.8] — 2026-12-20 · Colagens
 
 ### Added
