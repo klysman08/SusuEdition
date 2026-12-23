@@ -87,6 +87,9 @@ Mede no aparelho, por adb, um projeto de 210 mídias (170 fotos, algumas de 50 M
    adb push ../susu-phone-media /data/local/tmp/susu-bench
    ```
 2. Instale um APK de depuração com os ganchos (`VITE_SUSU_DEBUG=1 pnpm tauri android build --debug --apk --target aarch64`), abra o app e o projeto.
+
+   Para não mexer no app instalado nem nos projetos dele, compile com `SUSU_ANDROID_SUFFIX=.teste`: instala uma cópia ao lado (`com.klysman.susuedition.teste`), com dados próprios. Nas medições, acrescente `--pkg=com.klysman.susuedition.teste`.
+
 3. Rode as etapas desejadas (`import`, `play`, `scroll`, `edit`, `export`):
    ```bash
    node scripts/bench/android-bench.mjs play scroll edit --serial=<aparelho> --seconds=8

@@ -45,6 +45,8 @@ android {
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        // Cópia de testes instalada ao lado do app, com dados próprios (ex.: ".teste").
+        System.getenv("SUSU_ANDROID_SUFFIX")?.takeIf { it.isNotEmpty() }?.let { applicationIdSuffix = it }
     }
     buildTypes {
         getByName("debug") {

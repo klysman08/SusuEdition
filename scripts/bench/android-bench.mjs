@@ -1,5 +1,5 @@
 // Benchmark no Android real, via adb + Chrome DevTools Protocol (ver scripts/bench/README.md).
-// Uso: node scripts/bench/android-bench.mjs <cenário...> [--serial=<adb>] [--out=<pasta>] [--dir=<mídias no aparelho>]
+// Uso: node scripts/bench/android-bench.mjs <cenário...> [--serial=<adb>] [--out=<pasta>] [--dir=<mídias no aparelho>] [--pkg=<pacote>]
 // Cenários: import · play · scroll · edit · export (na ordem pedida; `import` abre um projeto novo).
 import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -10,7 +10,7 @@ import { connect } from "./cdp.mjs";
 const args = process.argv.slice(2);
 const opt = (name, fallback) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const steps = args.filter((a) => !a.startsWith("--"));
-const PKG = "com.klysman.susuedition";
+const PKG = opt("pkg", "com.klysman.susuedition");
 const DIR = opt("dir", "/data/local/tmp/susu-bench");
 const OUT = opt("out", ".");
 const PORT = Number(opt("port", "9444"));
