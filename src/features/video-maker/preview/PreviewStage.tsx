@@ -18,6 +18,7 @@ import { useStore } from "zustand";
 import { Button } from "@/components/ui/button";
 import type { TimelineResult } from "@/engine/timeline";
 import { formatTime } from "@/lib/format";
+import { useCoarsePointer } from "@/lib/screen";
 import { cn } from "@/lib/utils";
 
 import { useProject } from "../hooks";
@@ -25,8 +26,9 @@ import { MARKER_TOLERANCE_SEC } from "../project-store";
 import { videoMusicStore, videoProjectStore } from "../store";
 import { AUDIO_HEIGHT, timelineUi, ZOOM } from "../timeline-ui";
 import { ClipToolbar } from "./ClipToolbar";
+import { LeftoverNotice } from "./LeftoverNotice";
 import { Timeline } from "./Timeline";
-import type { PreviewController } from "./use-preview-player";
+import { usePlayer, usePlaying, type PreviewController } from "./use-preview-player";
 
 /** Texto que pode ser arrastado na prévia (o selecionado na ferramenta "Texto"). */
 export interface MovableText {
@@ -104,7 +106,8 @@ export function PreviewStage({
   movableText?: MovableText | null;
 }) {
   const { t } = useTranslation();
-  const { player, state, empty, unsupported } = preview;
+  const { player, empty, unsupported } = preview;
+  const playing = usePlaying(player);
   const [aw, ah] = preview.aspect;
 
   return (
@@ -125,7 +128,7 @@ export function PreviewStage({
             aria-hidden
             className={cn(
               "pointer-events-none absolute top-1/2 left-1/2 flex size-14 -translate-1/2 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm transition-opacity duration-200",
-              state.playing ? "opacity-0" : "opacity-100",
+              playing ? "opacity-0" : "opacity-100",
             )}
           >
             <Play className="size-6 translate-x-0.5 fill-current" />
@@ -146,6 +149,11 @@ export function PreviewStage({
       </Button>
     </div>
   );
+}
+
+/** Tempo atual: só ele é redesenhado enquanto o vídeo toca, e só quando o segundo muda. */
+function CurrentTime({ player }: { player: PreviewController["player"] }) {
+  return <>{usePlayer(player, (time) => formatTime(time, false))}</>;
 }
 
 /** Divisor entre a prévia e a faixa do tempo: arrastar muda a altura da faixa de áudio. */
@@ -210,7 +218,9 @@ export function TimelineDock({
   onOpenText: (textId: string) => void;
 }) {
   const { t } = useTranslation();
-  const { player, state, empty } = preview;
+  const { player, empty } = preview;
+  const touch = useCoarsePointer();
+  const playing = usePlaying(player);
   const zoom = useStore(timelineUi, (s) => s.zoom);
   const minZoom = useStore(timelineUi, (s) => s.minZoom);
   const hasAudioLane = useStore(videoMusicStore, (s) => s.status === "ready") && timeline.audio !== null;
@@ -218,8 +228,11 @@ export function TimelineDock({
   const { setZoom, setLoop } = timelineUi.getState();
   const markers = useProject((s) => s.markers);
   // Marcadores ficam no tempo da música: cursor do vídeo + início do trecho usado.
-  const musicTime = timeline.audio ? timeline.audio.musicInSec + state.timeSec : null;
-  const onMarker = musicTime !== null && markers.some((m) => Math.abs(m - musicTime) <= MARKER_TOLERANCE_SEC);
+  const musicIn = timeline.audio?.musicInSec ?? null;
+  const onMarker = usePlayer(
+    player,
+    (time) => musicIn !== null && markers.some((m) => Math.abs(m - musicIn - time) <= MARKER_TOLERANCE_SEC),
+  );
 
   return (
     <div className="relative shrink-0 space-y-1.5 border-t bg-card px-2 py-2 sm:px-4 pointer-coarse:[&_[data-size=icon-sm]]:size-10">
@@ -240,9 +253,9 @@ export function TimelineDock({
           className="rounded-full"
           onClick={() => player?.toggle()}
           disabled={empty || !player}
-          aria-label={state.playing ? t("preview.pause") : t("preview.play")}
+          aria-label={playing ? t("preview.pause") : t("preview.play")}
         >
-          {state.playing ? <Pause className="fill-current" /> : <Play className="translate-x-px fill-current" />}
+          {playing ? <Pause className="fill-current" /> : <Play className="translate-x-px fill-current" />}
         </Button>
         <Button
           variant="ghost"
@@ -256,33 +269,31 @@ export function TimelineDock({
         >
           <Repeat />
         </Button>
-        <p className="ml-1 text-sm font-medium tabular-nums">
-          {formatTime(state.timeSec, false)}
-          <span className="font-normal text-muted-foreground"> / {formatTime(state.durationSec, false)}</span>
+        <p className="ml-1 text-sm font-medium whitespace-nowrap tabular-nums">
+          <CurrentTime player={player} />
+          <span className="font-normal text-muted-foreground"> / {formatTime(timeline.durationSec, false)}</span>
         </p>
         <span className="flex-1" />
         {timeline.beatSync && (
           <p
-            className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary"
+            // Na tela estreita o tempo precisa do espaço; o número está em Ritmo.
+            className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary max-sm:hidden"
             title={t("preview.onBeat", { snapped: timeline.beatSync.snapped, cuts: timeline.beatSync.cuts })}
           >
             <Activity className="size-3.5" aria-hidden />
-            <span className="sm:hidden">
-              {timeline.beatSync.snapped}/{timeline.beatSync.cuts}
-            </span>
-            <span className="max-sm:hidden">
-              {t("preview.onBeat", { snapped: timeline.beatSync.snapped, cuts: timeline.beatSync.cuts })}
-            </span>
+            {t("preview.onBeat", { snapped: timeline.beatSync.snapped, cuts: timeline.beatSync.cuts })}
           </p>
         )}
         <Button
           variant="ghost"
           size="icon-sm"
-          disabled={empty || musicTime === null}
+          disabled={empty || musicIn === null}
           aria-pressed={onMarker}
           aria-label={t(onMarker ? "timeline.removeMarker" : "timeline.addMarker")}
           title={t(onMarker ? "timeline.removeMarker" : "timeline.addMarker")}
-          onClick={() => musicTime !== null && videoProjectStore.getState().toggleMarker(musicTime)}
+          onClick={() =>
+            musicIn !== null && player && videoProjectStore.getState().toggleMarker(musicIn + player.timeSec)
+          }
           className={cn(onMarker && "text-amber-500")}
         >
           <Flag className={cn(onMarker && "fill-current")} />
@@ -309,11 +320,13 @@ export function TimelineDock({
         </Button>
       </div>
 
-      {selectedId && (
+      {!empty && <LeftoverNotice timeline={timeline} />}
+
+      {selectedId && !touch && (
         <ClipToolbar
           id={selectedId}
           timeline={timeline}
-          timeSec={state.timeSec}
+          player={player}
           onTrim={onTrim}
           onCrop={onCrop}
           onAdjust={onAdjust}
@@ -326,16 +339,13 @@ export function TimelineDock({
       ) : (
         <Timeline
           timeline={timeline}
-          timeSec={state.timeSec}
-          playing={state.playing}
+          player={player}
           beats={preview.beats}
           selectedId={selectedId}
           onSelect={onSelect}
-          onSeek={(v) => player?.seek(v)}
           onOpenItem={onOpenItem}
           onOpenMusic={onOpenMusic}
           onOpenText={onOpenText}
-          onTouchStart={() => player?.pause()}
         />
       )}
     </div>

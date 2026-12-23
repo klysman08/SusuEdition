@@ -1,6 +1,7 @@
-import { Lock, Music, Video } from "lucide-react";
+import { Loader2, Lock, Music, Video } from "lucide-react";
 import {
   memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -12,10 +13,12 @@ import {
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 
+import { segmentIndexAt } from "@/engine/render/schedule";
 import type { RhythmBeat, TimelineResult, TimelineSegment } from "@/engine/timeline";
 import { formatTime } from "@/lib/format";
 import { useCoarsePointer } from "@/lib/screen";
 import { cn } from "@/lib/utils";
+import { haptic } from "@/platform/haptics";
 
 import { useProject } from "../hooks";
 import { videoMediaStore, videoMusicStore, videoProjectStore } from "../store";
@@ -28,32 +31,31 @@ import {
   tickStep,
 } from "../timeline-edit";
 import { timelineUi } from "../timeline-ui";
+import { pageAt, timelineWindow, visibleRange } from "../timeline-window";
 import { AudioLane } from "./AudioLane";
+import type { PreviewPlayer } from "./preview-player";
 import { TextLane } from "./TextLane";
+import { TimelineOverview } from "./TimelineOverview";
 
 interface Props {
   timeline: TimelineResult;
-  timeSec: number;
-  playing: boolean;
+  player: PreviewPlayer | null;
   /** Batidas da música em tempo de timeline (0 = início do vídeo). */
   beats: readonly RhythmBeat[];
   selectedId: string | null;
   onSelect: (mediaId: string | null) => void;
-  onSeek: (t: number) => void;
   /** Duplo clique/toque (ou Enter) numa mídia: abre o recorte/ajustes dela. */
   onOpenItem: (mediaId: string) => void;
   onOpenMusic: () => void;
   /** Toque num texto da faixa: seleciona e abre a ferramenta "Texto". */
   onOpenText: (textId: string) => void;
-  /** Toque na faixa durante a reprodução (celular): pausa para o dedo mandar no tempo. */
-  onTouchStart?: () => void;
 }
 
 type Drag =
   | { kind: "scrub" }
   | { kind: "tap"; startX: number }
   | { kind: "pending"; id: string; startX: number; reorder: boolean }
-  | { kind: "duration"; index: number; value: number }
+  | { kind: "duration"; index: number; value: number; snapped?: boolean }
   | { kind: "reorder"; id: string; boundary: number };
 
 type Ghost =
@@ -61,25 +63,31 @@ type Ghost =
 
 /** Celular: escala mínima, para cada mídia ter largura de toque (a faixa rola). */
 const TOUCH_MIN_PPS = 56;
+/** A visão geral do vídeo aparece quando a faixa passa deste número de telas. */
+const OVERVIEW_MIN_SCREENS = 2.5;
 /** Celular: a inércia da rolagem ainda posiciona o cursor por este tempo depois do último evento. */
 const TOUCH_IDLE_MS = 250;
+
+/** Cortes mais próximos que isto no tempo passam sem resposta tátil. */
+const TICK_GAP_MS = 70;
 
 const secs = (v: number) => `${v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 })} s`;
 
 const Ruler = memo(function Ruler({
   pps,
   durationSec,
-  scrollX,
-  viewW,
+  from,
+  to,
 }: {
   pps: number;
   durationSec: number;
-  scrollX: number;
-  viewW: number;
+  /** Trecho desenhado, em pixels do conteúdo. */
+  from: number;
+  to: number;
 }) {
   const step = tickStep(pps);
-  const first = Math.max(0, Math.floor((scrollX - 80) / pps / step));
-  const last = Math.min(Math.floor(durationSec / step), Math.ceil((scrollX + viewW + 80) / pps / step));
+  const first = Math.max(0, Math.floor((from - 80) / pps / step));
+  const last = Math.min(Math.floor(durationSec / step), Math.ceil(to / pps / step));
   const ticks: number[] = [];
   for (let i = first; i <= last; i++) ticks.push(i * step);
   return (
@@ -97,9 +105,12 @@ const Ruler = memo(function Ruler({
   );
 });
 
+/** Só as mídias do trecho visível viram elementos: com centenas delas, rolar fica leve. */
 const Clips = memo(function Clips({
   segments,
   pps,
+  from,
+  to,
   selectedId,
   draggingId,
   zoomed,
@@ -107,6 +118,8 @@ const Clips = memo(function Clips({
 }: {
   segments: readonly TimelineSegment[];
   pps: number;
+  from: number;
+  to: number;
   selectedId: string | null;
   draggingId: string | null;
   zoomed: boolean;
@@ -114,9 +127,10 @@ const Clips = memo(function Clips({
 }) {
   const items = useStore(videoMediaStore, (s) => s.items);
   const overrides = useProject((s) => s.overrides);
+  const [first, end] = visibleRange(segments, from / pps, to / pps);
   return (
     <>
-      {segments.map((seg) => {
+      {segments.slice(first, end).map((seg) => {
         const w = seg.durationSec * pps;
         const thumb = items[seg.mediaId]?.thumbUrl;
         const selected = seg.mediaId === selectedId;
@@ -174,25 +188,25 @@ const Clips = memo(function Clips({
  */
 export function Timeline({
   timeline,
-  timeSec,
-  playing,
+  player,
   beats,
   selectedId,
   onSelect,
-  onSeek,
   onOpenItem,
   onOpenMusic,
   onOpenText,
-  onTouchStart,
 }: Props) {
   const { t } = useTranslation();
   const touch = useCoarsePointer();
+  const musicLoading = useStore(videoMusicStore, (s) => s.status === "loading");
   const viewportRef = useRef<HTMLDivElement>(null);
+  const playheadRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   /** Último toque simples numa mídia: dois seguidos na mesma abrem o recorte/ajustes. */
   const lastTap = useRef<{ id: string; at: number } | null>(null);
   const [viewW, setViewW] = useState(0);
-  const [scrollX, setScrollX] = useState(0);
+  /** Página da rolagem (meia tela): só ao mudar de página a faixa é redesenhada. */
+  const [page, setPage] = useState(0);
   const [ghost, setGhost] = useState<Ghost | null>(null);
   const zoom = useStore(timelineUi, (s) => s.zoom);
   const audioHeight = useStore(timelineUi, (s) => s.audioHeight);
@@ -210,8 +224,8 @@ export function Timeline({
     if (viewW > 0) timelineUi.getState().setMinZoom(touch ? viewW / d / TOUCH_MIN_PPS : 1);
   }, [touch, viewW, d]);
   const pad = touch ? Math.round(viewW / 2) : 0;
-  /** Rolagem medida a partir do início das mídias (sem a folga). */
-  const contentScroll = Math.max(0, Math.min(scrollX - pad, Math.max(0, contentW - viewW)));
+  const { from, to } = timelineWindow(page, viewW, contentW);
+  const onSeek = (time: number) => player?.seek(time);
   const fade = timeline.audio?.fadeOutSec ?? 0;
   const selectedIndex = selectedId ? segments.findIndex((s) => s.mediaId === selectedId) : -1;
   const selected = selectedIndex >= 0 ? segments[selectedIndex] : undefined;
@@ -226,22 +240,19 @@ export function Timeline({
     return () => ro.disconnect();
   }, []);
 
-  // Ao mudar o zoom, o cursor de reprodução fica onde estava na tela.
-  const timeRef = useRef(timeSec);
-  useEffect(() => {
-    timeRef.current = timeSec;
-  }, [timeSec]);
+  /** Mídia sob o cursor na última rolagem do usuário e quando ela mudou. */
+  const crossed = useRef({ index: -1, at: 0 });
   /** Última rolagem feita pelo código: as outras são do usuário. */
   const progScroll = useRef(-1);
   /** Dedo na faixa ou inércia da rolagem: o tempo não move a faixa. */
   const interacting = useRef(false);
   const idleTimer = useRef(0);
-  const setScroll = (x: number) => {
+  const setScroll = useCallback((x: number) => {
     const el = viewportRef.current;
     if (!el) return;
     progScroll.current = x;
     el.scrollLeft = x;
-  };
+  }, []);
   const holdInteraction = () => {
     interacting.current = true;
     window.clearTimeout(idleTimer.current);
@@ -252,50 +263,41 @@ export function Timeline({
   };
   useEffect(() => () => window.clearTimeout(idleTimer.current), []);
 
+  // Ao mudar o zoom, o cursor de reprodução fica onde estava na tela.
   const prevPps = useRef(pps);
   useLayoutEffect(() => {
     const el = viewportRef.current;
-    if (touch) {
-      if (el && prevPps.current !== pps && viewW > 0) setScroll(timeRef.current * pps);
-      prevPps.current = pps;
-      return;
-    }
-    if (el && prevPps.current !== pps && viewW > 0) {
-      const before = timeRef.current * prevPps.current - el.scrollLeft;
-      const anchor = before >= 0 && before <= viewW ? before : viewW / 2;
-      el.scrollLeft = Math.max(0, timeRef.current * pps - anchor);
-    }
-    prevPps.current = pps;
-  }, [pps, viewW, touch]);
-
-  // Celular, parado: a faixa leva o cursor (centro) até o tempo atual.
-  useLayoutEffect(() => {
-    const el = viewportRef.current;
-    if (!touch || !el || playing || interacting.current || viewW <= 0) return;
-    const x = timeSec * pps;
-    if (Math.abs(el.scrollLeft - x) > 0.5) setScroll(x);
-  }, [touch, timeSec, pps, playing, viewW]);
-
-  // Celular, tocando: a faixa corre sob o cursor a cada quadro (tempo estimado entre as
-  // atualizações do player, sem passar muito da última).
-  const lastTime = useRef({ t: timeSec, at: 0 });
-  useEffect(() => {
-    lastTime.current = { t: timeSec, at: performance.now() };
-  }, [timeSec]);
-  useEffect(() => {
-    if (!touch || !playing) return;
-    let raf = 0;
-    const tick = () => {
-      if (!interacting.current) {
-        const { t: t0, at } = lastTime.current;
-        const t = Math.min(d, t0 + Math.min(0.12, (performance.now() - at) / 1000));
-        setScroll(t * pps);
+    if (!el || viewW <= 0) return;
+    if (prevPps.current !== pps) {
+      const time = player?.timeSec ?? 0;
+      if (touch) setScroll(time * pps);
+      else {
+        const before = time * prevPps.current - el.scrollLeft;
+        const anchor = before >= 0 && before <= viewW ? before : viewW / 2;
+        el.scrollLeft = Math.max(0, time * pps - anchor);
       }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [touch, playing, pps, d]);
+      prevPps.current = pps;
+    }
+    setPage(pageAt(el.scrollLeft - pad, viewW));
+  }, [pps, viewW, touch, pad, player, setScroll]);
+
+  // A cada quadro da prévia, sem passar pelo React. Celular: a faixa corre sob o cursor
+  // fixo no centro. Desktop: o cursor anda e, com zoom, a faixa acompanha tocando.
+  useEffect(() => {
+    if (!player || viewW <= 0) return;
+    return player.onTick((time, playing) => {
+      const el = viewportRef.current;
+      if (!el) return;
+      const x = time * pps;
+      if (touch) {
+        if (!interacting.current && Math.abs(el.scrollLeft - x) > 0.5) setScroll(x);
+        return;
+      }
+      if (playheadRef.current) playheadRef.current.style.transform = `translateX(${x}px)`;
+      if (playing && zoom > 1 && (x < el.scrollLeft || x > el.scrollLeft + viewW - 32))
+        el.scrollLeft = Math.max(0, x - viewW * 0.12);
+    });
+  }, [player, touch, pps, viewW, zoom, setScroll]);
 
   // Celular: pinça com dois dedos muda o zoom (o cursor fica no centro).
   useEffect(() => {
@@ -304,7 +306,21 @@ export function Timeline({
     let pinch: { dist: number; zoom: number } | null = null;
     const dist = (e: TouchEvent) => Math.abs(e.touches[0]!.clientX - e.touches[1]!.clientX);
     const onStart = (e: TouchEvent) => {
-      if (e.touches.length === 2) pinch = { dist: Math.max(20, dist(e)), zoom: timelineUi.getState().zoom };
+      if (e.touches.length !== 2) return;
+      pinch = { dist: Math.max(20, dist(e)), zoom: timelineUi.getState().zoom };
+      // A mídia sob o dedo pode sair do trecho desenhado durante a pinça; os eventos de
+      // toque continuam indo para ela e não chegariam mais à faixa.
+      for (const { target } of Array.from(e.touches)) {
+        const follow = (ev: Event) => {
+          if (el.contains(target as Node)) return;
+          if (ev.type === "touchmove") onMove(ev as TouchEvent);
+          else onEnd(ev as TouchEvent);
+        };
+        const stop = new AbortController();
+        const opts = { signal: stop.signal, passive: false };
+        for (const type of ["touchmove", "touchend", "touchcancel"]) target.addEventListener(type, follow, opts);
+        for (const type of ["touchend", "touchcancel"]) target.addEventListener(type, () => stop.abort(), opts);
+      }
     };
     const onMove = (e: TouchEvent) => {
       if (!pinch || e.touches.length !== 2) return;
@@ -325,14 +341,6 @@ export function Timeline({
       el.removeEventListener("touchcancel", onEnd);
     };
   }, [touch]);
-
-  // Tocando com zoom: a faixa acompanha o cursor.
-  useEffect(() => {
-    const el = viewportRef.current;
-    if (!el || !playing || zoom <= 1 || touch) return;
-    const x = timeSec * pps;
-    if (x < el.scrollLeft || x > el.scrollLeft + viewW - 32) el.scrollLeft = Math.max(0, x - viewW * 0.12);
-  }, [timeSec, playing, pps, viewW, zoom, touch]);
 
   // Ctrl + roda = zoom; roda sozinha rola a faixa quando há zoom.
   useEffect(() => {
@@ -359,23 +367,23 @@ export function Timeline({
     return Math.max(0, (clientX - el.getBoundingClientRect().left + el.scrollLeft - pad) / pps);
   };
   const timeAt = (clientX: number) => Math.min(d, rawTimeAt(clientX));
+  /** Tempos onde as bordas imantam: batidas e cursor. */
+  const snapPoints = () => [...beatTimes, player?.timeSec ?? 0].sort((a, b) => a - b);
 
   const updateDuration = (e: PointerEvent, st: Extract<Drag, { kind: "duration" }>) => {
     const seg = segments[st.index];
     if (!seg) return;
     const raw = rawTimeAt(e.clientX);
-    const points = [...beatTimes, timeRef.current].sort((a, b) => a - b);
+    const points = snapPoints();
     const snap = e.altKey ? { time: raw, snapped: false } : snapTime(raw, points, 7 / pps);
     const media = videoMediaStore.getState().items[seg.mediaId];
     const value = durationForEnd(seg, snap.time, durationLimits(seg, media?.meta?.durationSec, minClipSec));
     st.value = value;
     const end = seg.startSec + value;
-    setGhost({
-      kind: "duration",
-      x: end * pps,
-      label: secs(value),
-      snapped: snap.snapped && Math.abs(end - snap.time) < 0.011,
-    });
+    const snapped = snap.snapped && Math.abs(end - snap.time) < 0.011;
+    if (snapped && !st.snapped) haptic("snap");
+    st.snapped = snapped;
+    setGhost({ kind: "duration", x: end * pps, label: secs(value), snapped });
   };
 
   const updateReorder = (e: PointerEvent, st: Extract<Drag, { kind: "reorder" }>) => {
@@ -392,7 +400,8 @@ export function Timeline({
     const finger = touch && e.pointerType !== "mouse";
     if (finger) {
       holdInteraction();
-      if (playing) onTouchStart?.();
+      // Tocando: pausa para o dedo mandar no tempo.
+      player?.pause();
     }
     const target = e.target as HTMLElement;
     const handle = target.closest<HTMLElement>("[data-handle]");
@@ -472,7 +481,10 @@ export function Timeline({
       }
     } else if (st.kind === "reorder" && st.boundary >= 0) {
       const next = reorderForBoundary(videoMediaStore.getState().order, segments, st.id, st.boundary);
-      if (next) videoMediaStore.getState().setOrder(next);
+      if (next) {
+        videoMediaStore.getState().setOrder(next);
+        haptic("confirm");
+      }
     }
   };
 
@@ -483,12 +495,20 @@ export function Timeline({
   };
 
   const onScroll = (el: HTMLDivElement) => {
-    setScrollX(el.scrollLeft);
+    setPage(pageAt(el.scrollLeft - pad, viewW));
     if (!touch || Math.abs(el.scrollLeft - progScroll.current) <= 1) return;
     // Rolagem do usuário (dedo ou inércia): o cursor fica no centro, o tempo acompanha.
     holdInteraction();
     releaseInteraction();
-    onSeek(Math.min(d, Math.max(0, el.scrollLeft / pps)));
+    const time = Math.min(d, Math.max(0, el.scrollLeft / pps));
+    onSeek(time);
+    // Um toque leve a cada corte que passa pelo cursor (sem virar zumbido numa rolagem rápida).
+    const index = segmentIndexAt(segments, time);
+    const now = performance.now();
+    if (index !== crossed.current.index) {
+      if (crossed.current.index >= 0 && now - crossed.current.at > TICK_GAP_MS) haptic("tick");
+      crossed.current = { index, at: now };
+    }
   };
 
   const selectIndex = (i: number) => {
@@ -500,7 +520,7 @@ export function Timeline({
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const current = selectedIndex >= 0 ? selectedIndex : segments.findLastIndex((s) => s.startSec <= timeSec + 1e-6);
+    const current = selectedIndex >= 0 ? selectedIndex : segmentIndexAt(segments, (player?.timeSec ?? 0) + 1e-6);
     if (e.key === "ArrowRight") selectIndex(selectedIndex >= 0 ? current + 1 : current);
     else if (e.key === "ArrowLeft") selectIndex(selectedIndex >= 0 ? current - 1 : current);
     else if (e.key === "Home") onSeek(0);
@@ -519,150 +539,164 @@ export function Timeline({
     "h-full w-1.5 rounded-full bg-primary shadow-[0_0_0_1.5px_var(--card)] transition-transform group-hover/handle:scale-x-150 pointer-coarse:w-2.5";
 
   return (
-    <div className="relative">
-      <div
-        ref={viewportRef}
-        role="group"
-        tabIndex={0}
-        aria-label={t("timeline.label")}
-        aria-keyshortcuts="ArrowLeft ArrowRight Enter Escape"
-        onScroll={(e) => onScroll(e.currentTarget)}
-        onKeyDown={onKeyDown}
-        className="relative overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-md bg-muted/40 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
+    <div>
+      {viewW > 0 && contentW > viewW * OVERVIEW_MIN_SCREENS && (
+        <TimelineOverview
+          timeline={timeline}
+          player={player}
+          selectedId={selectedId}
+          width={viewW}
+          visibleSec={viewW / pps}
+        />
+      )}
+      <div className="relative">
         <div
-          className="relative select-none"
-          style={{ width: contentW, marginLeft: pad, marginRight: pad }}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerCancel}
-          // Captura perdida sem "pointerup" (soltou fora da janela, gesto do sistema): desfaz o arraste.
-          onLostPointerCapture={onPointerCancel}
+          ref={viewportRef}
+          role="group"
+          tabIndex={0}
+          aria-label={t("timeline.label")}
+          aria-keyshortcuts="ArrowLeft ArrowRight Enter Escape"
+          onScroll={(e) => onScroll(e.currentTarget)}
+          onKeyDown={onKeyDown}
+          className="relative overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-md bg-muted/40 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Ruler pps={pps} durationSec={d} scrollX={contentScroll} viewW={viewW} />
+          <div
+            className="relative select-none"
+            style={{ width: contentW, marginLeft: pad, marginRight: pad }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerCancel}
+            // Captura perdida sem "pointerup" (soltou fora da janela, gesto do sistema): desfaz o arraste.
+            onLostPointerCapture={onPointerCancel}
+          >
+            <Ruler pps={pps} durationSec={d} from={from} to={to} />
 
-          <div className="relative h-12 sm:h-14 pointer-coarse:h-16">
-            <Clips
-              segments={segments}
-              pps={pps}
-              selectedId={selectedId}
-              draggingId={ghost?.kind === "reorder" ? ghost.id : null}
-              zoomed={zoom > 1}
-              touch={touch}
-            />
-            {fade > 0 && (
-              <div
-                className="pointer-events-none absolute inset-y-0 right-0 bg-gradient-to-r from-transparent to-black/60"
-                style={{ width: fade * pps }}
+            <div className="relative h-12 sm:h-14 pointer-coarse:h-16">
+              <Clips
+                segments={segments}
+                pps={pps}
+                from={from}
+                to={to}
+                selectedId={selectedId}
+                draggingId={ghost?.kind === "reorder" ? ghost.id : null}
+                zoomed={zoom > 1}
+                touch={touch}
               />
-            )}
-            {selected && (
-              <>
-                {selectedIndex > 0 && (
+              {fade > 0 && (
+                <div
+                  className="pointer-events-none absolute inset-y-0 right-0 bg-gradient-to-r from-transparent to-black/60"
+                  style={{ width: fade * pps }}
+                />
+              )}
+              {selected && (
+                <>
+                  {selectedIndex > 0 && (
+                    <span
+                      data-handle={selectedIndex - 1}
+                      role="presentation"
+                      title={t("timeline.dragCut")}
+                      className={cn(handleClass, "-translate-x-[70%]")}
+                      style={{ left: selected.startSec * pps }}
+                    >
+                      <span className={handleGrip} />
+                    </span>
+                  )}
                   <span
-                    data-handle={selectedIndex - 1}
+                    data-handle={selectedIndex}
                     role="presentation"
                     title={t("timeline.dragCut")}
-                    className={cn(handleClass, "-translate-x-[70%]")}
-                    style={{ left: selected.startSec * pps }}
+                    className={cn(handleClass, "-translate-x-[30%]")}
+                    style={{ left: (selected.startSec + selected.durationSec) * pps }}
                   >
                     <span className={handleGrip} />
                   </span>
-                )}
-                <span
-                  data-handle={selectedIndex}
-                  role="presentation"
-                  title={t("timeline.dragCut")}
-                  className={cn(handleClass, "-translate-x-[30%]")}
-                  style={{ left: (selected.startSec + selected.durationSec) * pps }}
+                </>
+              )}
+            </div>
+
+            {texts.length > 0 && (
+              <TextLane
+                texts={texts}
+                pps={pps}
+                durationSec={timeline.durationSec}
+                snapPoints={snapPoints}
+                onOpenText={onOpenText}
+              />
+            )}
+
+            {analysis && timeline.audio ? (
+              <div
+                className="relative cursor-pointer touch-none border-t border-border/60 pointer-coarse:touch-pan-x"
+                style={{ height: audioHeight }}
+              >
+                <AudioLane
+                  height={audioHeight}
+                  from={from}
+                  to={to}
+                  pxPerSec={pps}
+                  timeline={timeline}
+                  beats={beats}
+                  peaks={analysis.peaks}
+                  musicDurationSec={analysis.durationSec}
+                />
+              </div>
+            ) : (
+              <div className="border-t border-border/60" data-no-seek>
+                <button
+                  type="button"
+                  onClick={onOpenMusic}
+                  className="sticky left-0 flex h-7 items-center gap-1.5 px-2 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground"
                 >
-                  <span className={handleGrip} />
+                  {musicLoading ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                  ) : (
+                    <Music className="size-3.5" aria-hidden />
+                  )}
+                  {t(musicLoading ? "timeline.musicLoading" : "timeline.noMusic")}
+                </button>
+              </div>
+            )}
+
+            {ghost?.kind === "duration" && (
+              <div
+                className={cn(
+                  "pointer-events-none absolute inset-y-0 z-[4] w-0.5 -translate-x-1/2",
+                  ghost.snapped ? "bg-emerald-400" : "bg-primary",
+                )}
+                style={{ left: ghost.x }}
+              >
+                <span
+                  className={cn(
+                    "absolute top-5 left-1/2 -translate-x-1/2 rounded px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-white tabular-nums shadow",
+                    ghost.snapped ? "bg-emerald-600" : "bg-primary",
+                  )}
+                >
+                  {ghost.label}
                 </span>
-              </>
+              </div>
+            )}
+            {ghost?.kind === "reorder" && (
+              <div
+                className="pointer-events-none absolute top-[18px] z-[4] h-12 w-1 -translate-x-1/2 rounded-full bg-primary shadow-[0_0_0_2px_var(--card)] sm:h-14 pointer-coarse:top-6 pointer-coarse:h-16"
+                style={{ left: ghost.x }}
+              />
+            )}
+
+            {!touch && (
+              <div ref={playheadRef} className="pointer-events-none absolute inset-y-0 left-0 z-[3] w-px bg-foreground">
+                <span className="absolute top-0 left-1/2 size-2 -translate-x-1/2 rounded-b-sm bg-foreground" />
+              </div>
             )}
           </div>
-
-          {texts.length > 0 && (
-            <TextLane
-              texts={texts}
-              pps={pps}
-              durationSec={timeline.durationSec}
-              snapPoints={() => [...beatTimes, timeRef.current].sort((a, b) => a - b)}
-              onOpenText={onOpenText}
-            />
-          )}
-
-          {analysis && timeline.audio ? (
-            <div
-              className="relative cursor-pointer touch-none border-t border-border/60 pointer-coarse:touch-pan-x"
-              style={{ height: audioHeight }}
-            >
-              <AudioLane
-                height={audioHeight}
-                viewW={viewW}
-                scrollX={contentScroll}
-                pxPerSec={pps}
-                timeline={timeline}
-                beats={beats}
-                peaks={analysis.peaks}
-                musicDurationSec={analysis.durationSec}
-              />
-            </div>
-          ) : (
-            <div className="border-t border-border/60" data-no-seek>
-              <button
-                type="button"
-                onClick={onOpenMusic}
-                className="sticky left-0 flex h-7 items-center gap-1.5 px-2 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground"
-              >
-                <Music className="size-3.5" aria-hidden />
-                {t("timeline.noMusic")}
-              </button>
-            </div>
-          )}
-
-          {ghost?.kind === "duration" && (
-            <div
-              className={cn(
-                "pointer-events-none absolute inset-y-0 z-[4] w-0.5 -translate-x-1/2",
-                ghost.snapped ? "bg-emerald-400" : "bg-primary",
-              )}
-              style={{ left: ghost.x }}
-            >
-              <span
-                className={cn(
-                  "absolute top-5 left-1/2 -translate-x-1/2 rounded px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-white tabular-nums shadow",
-                  ghost.snapped ? "bg-emerald-600" : "bg-primary",
-                )}
-              >
-                {ghost.label}
-              </span>
-            </div>
-          )}
-          {ghost?.kind === "reorder" && (
-            <div
-              className="pointer-events-none absolute top-[18px] z-[4] h-12 w-1 -translate-x-1/2 rounded-full bg-primary shadow-[0_0_0_2px_var(--card)] sm:h-14 pointer-coarse:top-6 pointer-coarse:h-16"
-              style={{ left: ghost.x }}
-            />
-          )}
-
-          {!touch && (
-            <div
-              className="pointer-events-none absolute inset-y-0 left-0 z-[3] w-px bg-foreground"
-              style={{ transform: `translateX(${timeSec * pps}px)` }}
-            >
-              <span className="absolute top-0 left-1/2 size-2 -translate-x-1/2 rounded-b-sm bg-foreground" />
-            </div>
-          )}
         </div>
+        {touch && (
+          // Celular: cursor fixo no centro; a faixa corre por baixo dele.
+          <div className="pointer-events-none absolute inset-y-0 left-1/2 z-[5] w-0.5 -translate-x-1/2 bg-foreground shadow-[0_0_0_1px_rgb(0_0_0/0.35)]">
+            <span className="absolute -top-0.5 left-1/2 size-2.5 -translate-x-1/2 rounded-b-sm bg-foreground" />
+          </div>
+        )}
       </div>
-      {touch && (
-        // Celular: cursor fixo no centro; a faixa corre por baixo dele.
-        <div className="pointer-events-none absolute inset-y-0 left-1/2 z-[5] w-0.5 -translate-x-1/2 bg-foreground shadow-[0_0_0_1px_rgb(0_0_0/0.35)]">
-          <span className="absolute -top-0.5 left-1/2 size-2.5 -translate-x-1/2 rounded-b-sm bg-foreground" />
-        </div>
-      )}
     </div>
   );
 }

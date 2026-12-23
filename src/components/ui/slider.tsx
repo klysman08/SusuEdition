@@ -20,6 +20,11 @@ function Slider({
     [value, defaultValue, min, max]
   )
 
+  // Escalas que vão do negativo ao positivo são preenchidas a partir do zero.
+  const span = max - min
+  const zero = min < 0 && max > 0 && _values.length === 1 ? -min / span : null
+  const at = ((_values[0] ?? min) - min) / span
+
   return (
     <SliderPrimitive.Root
       data-slot="slider"
@@ -39,8 +44,18 @@ function Slider({
       >
         <SliderPrimitive.Range
           data-slot="slider-range"
-          className="absolute bg-primary select-none data-horizontal:h-full data-vertical:w-full"
+          className={cn(
+            "absolute bg-primary select-none data-horizontal:h-full data-vertical:w-full",
+            zero !== null && "invisible"
+          )}
         />
+        {zero !== null && (
+          <span
+            aria-hidden
+            className="absolute inset-y-0 bg-primary"
+            style={{ left: `${Math.min(zero, at) * 100}%`, width: `${Math.abs(at - zero) * 100}%` }}
+          />
+        )}
       </SliderPrimitive.Track>
       {Array.from({ length: _values.length }, (_, index) => (
         <SliderPrimitive.Thumb

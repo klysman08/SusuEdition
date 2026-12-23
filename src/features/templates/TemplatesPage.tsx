@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/dialog";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ASPECT_RATIOS, type AspectRatio } from "@/engine/types";
+import { undo } from "@/features/video-maker/history";
 import { projectSession } from "@/features/video-maker/project-session";
 import { videoMediaStore } from "@/features/video-maker/store";
 import { cn } from "@/lib/utils";
@@ -94,8 +95,8 @@ function useTemplateFeatures(template: VideoTemplate | null): { icon: LucideIcon
     }
 
     const effects: string[] = [];
-    if (template.effects?.letterbox) effects.push(t("effects.letterbox"));
-    if (template.effects?.beatPulse) effects.push(t("effects.beatPulse"));
+    for (const key of ["letterbox", "beatPulse", "beatFlash", "chroma", "grain"] as const)
+      if (template.effects?.[key]) effects.push(t(`effects.${key}`));
     if (effects.length > 0) {
       out.push({ icon: RectangleHorizontal, text: t("templates.feature.effects", { list: effects.join(", ") }) });
     }
@@ -186,6 +187,7 @@ function TemplateDialog({ template, onClose }: { template: VideoTemplate | null;
     applyToCurrentProject(template, chosen?.id === template.id ? chosen.aspect : undefined);
     toast.success(t("templates.applied", { name: t(`templates.items.${template.id}.name`) }), {
       description: t("templates.appliedHint"),
+      action: { label: t("videoMaker.undo"), onClick: () => void undo() },
     });
     onClose();
     void navigate("/video-maker");
@@ -286,7 +288,11 @@ export function TemplatesPage() {
     <div>
       <PageHeader title={t("templates.title")} subtitle={t("templates.subtitle")} />
 
-      <div role="group" aria-label={t("templates.filter")} className="mb-4 flex flex-wrap gap-1.5 sm:mb-6">
+      <div
+        role="group"
+        aria-label={t("templates.filter")}
+        className="-mx-4 mb-4 flex [scrollbar-width:none] gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:mb-6 sm:flex-wrap sm:px-0"
+      >
         {(["all", ...TAGS] as const).map((id) => {
           const Icon = id === "all" ? null : TAG_ICONS[id];
           return (
@@ -296,7 +302,7 @@ export function TemplatesPage() {
               aria-pressed={tag === id}
               onClick={() => setTag(id)}
               className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+                "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm whitespace-nowrap transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-10",
                 tag === id && "border-primary bg-primary/10 text-primary hover:bg-primary/15",
               )}
             >

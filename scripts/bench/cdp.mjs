@@ -1,4 +1,4 @@
-// Utilitário: avalia expressões e tira screenshots no WebView2 via CDP.
+// Utilitário: avalia expressões e tira screenshots no WebView (Windows ou Android) via CDP.
 import { writeFileSync } from "node:fs";
 export async function connect(port) {
   const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page");
@@ -17,15 +17,24 @@ export async function connect(port) {
     else if (m.method === "Runtime.consoleAPICalled" && (m.params.type === "error" || m.params.type === "warning"))
       errors.push(m.params.args.map((a) => a.value ?? a.description).join(" "));
   };
-  const send = (method, params = {}) =>
-    new Promise((r) => {
+  /** Um comando sem resposta (WebView parado) falha em vez de travar o benchmark. */
+  const send = (method, params = {}, timeoutMs = 90_000) =>
+    new Promise((r, reject) => {
       const id = ++seq;
-      waiting.set(id, r);
+      const timer = setTimeout(() => {
+        waiting.delete(id);
+        reject(new Error(`sem resposta do WebView: ${method}`));
+      }, timeoutMs);
+      waiting.set(id, (m) => {
+        clearTimeout(timer);
+        r(m);
+      });
       ws.send(JSON.stringify({ id, method, params }));
     });
   await send("Runtime.enable");
   return {
     errors,
+    send,
     ev: async (expression) => {
       const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
       if (r.result?.exceptionDetails)

@@ -6,9 +6,9 @@ import { useTheme } from "@/lib/theme";
 
 interface Props {
   height: number;
-  /** Largura visível (o canvas tem sempre este tamanho e desenha só a janela rolada). */
-  viewW: number;
-  scrollX: number;
+  /** Trecho desenhado, em pixels do conteúdo (o visível mais uma folga dos dois lados). */
+  from: number;
+  to: number;
   pxPerSec: number;
   timeline: TimelineResult;
   /** Batidas em tempo de timeline (0 = início do vídeo). */
@@ -20,6 +20,8 @@ interface Props {
 
 const BAR_W = 2;
 const BAR_STEP = 3;
+/** Maior lado de canvas aceito com folga por qualquer GPU de celular. */
+const MAX_CANVAS_PX = 8192;
 
 function cssVar(el: Element, name: string, fallback: string): string {
   return getComputedStyle(el).getPropertyValue(name).trim() || fallback;
@@ -31,13 +33,14 @@ function cssVar(el: Element, name: string, fallback: string): string {
  * de seção na altura toda. Batidas onde cai um corte ficam destacadas na cor principal;
  * cortes fora de batida aparecem como um entalhe na base.
  *
- * Canvas do tamanho da área visível, preso à esquerda (`sticky`): com zoom alto a
- * faixa pode ter dezenas de milhares de pixels sem custar memória.
+ * O canvas cobre só um trecho ao redor da área visível: com zoom alto a faixa pode ter
+ * dezenas de milhares de pixels sem custar memória, e rolar não redesenha nada até sair
+ * do trecho.
  */
 export const AudioLane = memo(function AudioLane({
   height,
-  viewW,
-  scrollX,
+  from,
+  to,
   pxPerSec,
   timeline,
   beats,
@@ -47,6 +50,7 @@ export const AudioLane = memo(function AudioLane({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { resolvedTheme } = useTheme();
   const plan = timeline.audio;
+  const width = Math.max(0, to - from);
 
   // Normaliza pelo pico do trecho usado: músicas baixas também ocupam a altura toda.
   const norm = useMemo(() => {
@@ -59,19 +63,19 @@ export const AudioLane = memo(function AudioLane({
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || viewW <= 0 || height <= 0) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(viewW * dpr);
+    if (!canvas || width <= 0 || height <= 0) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1, MAX_CANVAS_PX / width);
+    canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, viewW, height);
+    ctx.clearRect(0, 0, width, height);
 
     const primary = cssVar(canvas, "--primary", "#e11d48");
     const fg = cssVar(canvas, "--foreground", "#111");
     const d = timeline.durationSec;
-    const xOf = (t: number) => t * pxPerSec - scrollX;
+    const xOf = (t: number) => t * pxPerSec - from;
 
     // Waveform (colunas alinhadas à grade do conteúdo: não "tremem" ao rolar).
     if (plan && musicDurationSec > 0 && peaks.length > 0) {
@@ -80,9 +84,9 @@ export const AudioLane = memo(function AudioLane({
       const fade = plan.fadeOutSec;
       const mid = height / 2;
       ctx.fillStyle = primary;
-      for (let x = -(scrollX % BAR_STEP); x < viewW; x += BAR_STEP) {
-        const t0 = (scrollX + x) / pxPerSec;
-        const t1 = (scrollX + x + BAR_STEP) / pxPerSec;
+      for (let x = -(from % BAR_STEP); x < width; x += BAR_STEP) {
+        const t0 = (from + x) / pxPerSec;
+        const t1 = (from + x + BAR_STEP) / pxPerSec;
         if (t1 <= 0 || t0 >= musicLen) continue;
         const p = peakInRange(peaks, (plan.musicInSec + t0) * perSec, (plan.musicInSec + t1) * perSec) / norm;
         const gain = fade > 0 && t0 > d - fade ? Math.max(0, (d - t0) / fade) : 1;
@@ -100,7 +104,7 @@ export const AudioLane = memo(function AudioLane({
     for (const c of cuts) {
       if (beatSet.has(Math.round(c * 1000))) continue;
       const x = xOf(c);
-      if (x < -2 || x > viewW + 2) continue;
+      if (x < -2 || x > width + 2) continue;
       ctx.fillRect(Math.round(x), height - Math.min(8, height * 0.3), 1, Math.min(8, height * 0.3));
     }
 
@@ -113,7 +117,7 @@ export const AudioLane = memo(function AudioLane({
     const dense = spacing < 4;
     for (const b of beats) {
       const x = xOf(b.timeSec);
-      if (x < -4 || x > viewW + 4) continue;
+      if (x < -4 || x > width + 4) continue;
       const section = (b.boundary ?? 0) > 0;
       const bar = (b.bar ?? 0) > 0;
       if (b.manual) {
@@ -151,14 +155,14 @@ export const AudioLane = memo(function AudioLane({
       ctx.fillRect(Math.round(x), 0, section ? 2 : 1, h);
     }
     ctx.globalAlpha = 1;
-  }, [height, viewW, scrollX, pxPerSec, timeline, plan, beats, cuts, peaks, musicDurationSec, norm, resolvedTheme]);
+  }, [height, width, from, pxPerSec, timeline, plan, beats, cuts, peaks, musicDurationSec, norm, resolvedTheme]);
 
   return (
     <canvas
       ref={canvasRef}
       aria-hidden
-      className="pointer-events-none sticky left-0 block"
-      style={{ width: viewW, height }}
+      className="pointer-events-none absolute top-0 block"
+      style={{ left: from, width, height }}
     />
   );
 });

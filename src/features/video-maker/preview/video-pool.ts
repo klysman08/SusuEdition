@@ -74,13 +74,19 @@ export class VideoPool {
     for (const s of this.slots) s.el.pause();
   }
 
-  dispose(): void {
+  /** Solta os arquivos e os decodificadores de hardware; `acquire` abre de novo. */
+  release(): void {
     for (const s of this.slots) {
       s.el.pause();
       s.el.removeAttribute("src");
       s.el.load();
+      s.el.remove();
     }
     this.slots = [];
+  }
+
+  dispose(): void {
+    this.release();
     this.host.remove();
   }
 

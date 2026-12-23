@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { useCoarsePointer } from "@/lib/screen";
 import { cn } from "@/lib/utils";
 import { getMediaBackend, type PickedMedia } from "@/platform/media";
 
@@ -34,6 +35,7 @@ export function MediaLibrary({
 }) {
   const { t } = useTranslation();
   const count = useLibrary(store, (s) => s.order.length);
+  const touch = useCoarsePointer();
   const [dragging, setDragging] = useState(false);
 
   const runImport = useCallback(
@@ -122,7 +124,7 @@ export function MediaLibrary({
               {imagesOnly ? t("mediaLibrary.emptyTitlePhotos") : t("mediaLibrary.emptyTitle")}
             </span>
             <span className="mx-auto mt-1 block max-w-md text-sm text-muted-foreground">
-              {imagesOnly ? t("mediaLibrary.emptyDescriptionPhotos") : t("mediaLibrary.emptyDescription")}
+              {t(`mediaLibrary.${touch ? "emptyTouch" : "emptyDescription"}${imagesOnly ? "Photos" : ""}` as const)}
             </span>
           </span>
           <Button asChild className="pointer-events-none sm:h-9">

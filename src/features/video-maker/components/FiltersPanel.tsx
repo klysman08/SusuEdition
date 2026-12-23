@@ -1,57 +1,72 @@
+import { RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 
 import { FilterControls } from "@/components/common/FilterControls";
 import { LabeledValue, Section } from "@/components/common/Section";
+import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
-import { MAX_LETTERBOX } from "@/engine/render/effects";
+import { DEFAULT_VIDEO_EFFECTS, hasEffects, MAX_LETTERBOX, type VideoEffects } from "@/engine/render/effects";
 
 import { useProject } from "../hooks";
 import { videoMediaStore, videoMusicStore, videoProjectStore } from "../store";
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-/** Efeitos do vídeo inteiro: barras de cinema e pulso de zoom nas batidas. */
+/** Efeitos que reagem às batidas da música e os que valem o tempo todo. */
+const BEAT_EFFECTS = ["beatPulse", "beatFlash", "chroma"] as const;
+const STILL_EFFECTS = ["grain", "letterbox"] as const;
+
+/** Efeitos do vídeo inteiro: na batida (pulso, clarão, cores) e de cinema (grão, barras). */
 function EffectsSection() {
   const { t } = useTranslation();
   const effects = useProject((s) => s.effects);
   const hasBeats = useStore(videoMusicStore, (s) => s.status === "ready" && (s.analysis?.beats.length ?? 0) > 0);
   const { patchEffects } = videoProjectStore.getState();
 
+  const slider = (key: keyof VideoEffects) => {
+    const max = key === "letterbox" ? MAX_LETTERBOX : 1;
+    const value = effects[key];
+    return (
+      <LabeledValue label={t(`effects.${key}`)} value={value > 0 ? pct(value / max) : t("effects.off")}>
+        <Slider
+          min={0}
+          max={max}
+          step={max / 20}
+          value={[value]}
+          onValueChange={([v]) => v !== undefined && patchEffects({ [key]: v })}
+          aria-label={t(`effects.${key}`)}
+        />
+      </LabeledValue>
+    );
+  };
+
   return (
-    <Section title={t("effects.title")} description={t("effects.description")}>
+    <Section
+      title={t("effects.title")}
+      description={t("effects.description")}
+      action={
+        hasEffects(effects) && (
+          <Button variant="ghost" size="sm" onClick={() => patchEffects(DEFAULT_VIDEO_EFFECTS)}>
+            <RotateCcw />
+            {t("filters.reset")}
+          </Button>
+        )
+      }
+    >
       <div className="space-y-5">
-        <LabeledValue
-          label={t("effects.letterbox")}
-          value={effects.letterbox > 0 ? pct(effects.letterbox / MAX_LETTERBOX) : t("effects.off")}
-        >
-          <Slider
-            min={0}
-            max={MAX_LETTERBOX}
-            step={0.01}
-            value={[effects.letterbox]}
-            onValueChange={([v]) => v !== undefined && patchEffects({ letterbox: v })}
-            aria-label={t("effects.letterbox")}
-          />
-        </LabeledValue>
-        <div>
-          <LabeledValue
-            label={t("effects.beatPulse")}
-            value={effects.beatPulse > 0 ? pct(effects.beatPulse) : t("effects.off")}
-          >
-            <Slider
-              min={0}
-              max={1}
-              step={0.05}
-              value={[effects.beatPulse]}
-              onValueChange={([v]) => v !== undefined && patchEffects({ beatPulse: v })}
-              aria-label={t("effects.beatPulse")}
-            />
-          </LabeledValue>
-          <p className="mt-2 text-xs text-muted-foreground">
-            {t(hasBeats ? "effects.beatPulseHint" : "effects.beatPulseNoMusic")}
-          </p>
-        </div>
+        {BEAT_EFFECTS.map((key) => (
+          <div key={key}>
+            {slider(key)}
+            <p className="mt-2 text-xs text-muted-foreground">
+              {/* As cores separadas também aparecem sem batida, só que paradas. */}
+              {t(hasBeats || key === "chroma" ? `effects.${key}Hint` : "effects.beatPulseNoMusic")}
+            </p>
+          </div>
+        ))}
+        {STILL_EFFECTS.map((key) => (
+          <div key={key}>{slider(key)}</div>
+        ))}
       </div>
     </Section>
   );

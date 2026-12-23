@@ -83,6 +83,64 @@ function usePresetThumbs(
   }, [sampleUrl, canvases]);
 }
 
+/** Presets de filtro numa tira, cada um aplicado à imagem de exemplo. */
+export function FilterPresetStrip({
+  label,
+  sampleUrl,
+  value,
+  onChange,
+}: {
+  label: string;
+  /** Imagem usada nas miniaturas (ex.: a própria mídia). */
+  sampleUrl?: string;
+  value: FilterPresetId;
+  onChange: (id: FilterPresetId) => void;
+}) {
+  const { t } = useTranslation();
+  const canvases = useRef(new Map<FilterPresetId, HTMLCanvasElement>());
+  usePresetThumbs(sampleUrl, canvases);
+  return (
+    <div role="radiogroup" aria-label={label} className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pt-1 pb-1">
+      {FILTER_PRESET_IDS.map((id) => {
+        const on = value === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(id)}
+            className="group flex shrink-0 snap-start flex-col items-center gap-1.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span
+              className={cn(
+                "block overflow-hidden rounded-lg ring-1 ring-border transition-all",
+                on ? "ring-2 ring-primary ring-offset-2 ring-offset-card" : "group-hover:ring-foreground/40",
+              )}
+              style={{ width: THUMB, height: THUMB }}
+            >
+              {sampleUrl ? (
+                <canvas
+                  ref={(el) => {
+                    if (el) canvases.current.set(id, el);
+                    else canvases.current.delete(id);
+                  }}
+                  className="size-full bg-muted"
+                />
+              ) : (
+                <span className="block size-full bg-gradient-to-br from-amber-300 via-rose-400 to-violet-500" />
+              )}
+            </span>
+            <span className={cn("text-xs", on ? "font-medium text-foreground" : "text-muted-foreground")}>
+              {t(`filters.presets.${id}`)}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /**
  * Filtro de cor global: presets com intensidade + ajustes finos somados por cima.
  * Usado pela colagem (RF-C6) e pelo Video Maker (filtro do vídeo inteiro).
@@ -106,8 +164,6 @@ export function FilterControls({
   onReset: () => void;
 }) {
   const { t } = useTranslation();
-  const canvases = useRef(new Map<FilterPresetId, HTMLCanvasElement>());
-  usePresetThumbs(sampleUrl, canvases);
   const active = !isNeutralFilter(resolveFilter(filter));
 
   return (
@@ -124,44 +180,12 @@ export function FilterControls({
           )
         }
       >
-        <div role="radiogroup" aria-label={title} className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pt-1 pb-1">
-          {FILTER_PRESET_IDS.map((id) => {
-            const on = filter.preset === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => onPatch({ preset: id, intensity: on ? filter.intensity : 1 })}
-                className="group flex shrink-0 snap-start flex-col items-center gap-1.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <span
-                  className={cn(
-                    "block overflow-hidden rounded-lg ring-1 ring-border transition-all",
-                    on ? "ring-2 ring-primary ring-offset-2 ring-offset-card" : "group-hover:ring-foreground/40",
-                  )}
-                  style={{ width: THUMB, height: THUMB }}
-                >
-                  {sampleUrl ? (
-                    <canvas
-                      ref={(el) => {
-                        if (el) canvases.current.set(id, el);
-                        else canvases.current.delete(id);
-                      }}
-                      className="size-full bg-muted"
-                    />
-                  ) : (
-                    <span className="block size-full bg-gradient-to-br from-amber-300 via-rose-400 to-violet-500" />
-                  )}
-                </span>
-                <span className={cn("text-xs", on ? "font-medium text-foreground" : "text-muted-foreground")}>
-                  {t(`filters.presets.${id}`)}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <FilterPresetStrip
+          label={title}
+          sampleUrl={sampleUrl}
+          value={filter.preset}
+          onChange={(id) => onPatch({ preset: id, intensity: filter.preset === id ? filter.intensity : 1 })}
+        />
         {filter.preset !== "none" && (
           <div className="mt-4">
             <LabeledValue label={t("filters.intensity")} value={`${Math.round(filter.intensity * 100)}%`}>

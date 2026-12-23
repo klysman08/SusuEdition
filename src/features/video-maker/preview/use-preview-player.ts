@@ -1,15 +1,25 @@
-import { useEffect, useLayoutEffect, useMemo, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from "react";
 import { useStore } from "zustand";
 
+import { usesBeats } from "@/engine/render/effects";
 import { isNeutralFilter, resolveFilter } from "@/engine/render/filters";
 import type { RhythmBeat, TimelineResult } from "@/engine/timeline";
 import { getMediaBackend, type MediaBackend } from "@/platform/media";
 
+import { exportStore } from "../export/export-controller";
 import { useProject, useRhythm } from "../hooks";
 import { timelineUi } from "../timeline-ui";
-import { videoMediaStore, videoMusicStore } from "../store";
+import { videoMediaStore, videoMusicStore, videoProjectStore } from "../store";
 import { timelineBeats } from "../timeline-input";
-import { PreviewPlayer, type PlayerState, type PreviewMedia } from "./preview-player";
+import { PreviewPlayer, type PreviewMedia } from "./preview-player";
 
 /** Lado menor máximo do canvas do preview (custo de GPU constante). */
 const MAX_SHORT_SIDE = 720;
@@ -17,12 +27,12 @@ const MAX_SHORT_SIDE = 720;
 declare global {
   interface Window {
     __susuPreview?: PreviewPlayer;
+    __susuProject?: typeof videoProjectStore;
   }
 }
 
 export interface PreviewController {
   player: PreviewPlayer | null;
-  state: PlayerState;
   unsupported: boolean;
   empty: boolean;
   /** Proporção do vídeo [largura, altura]. */
@@ -30,6 +40,21 @@ export interface PreviewController {
   /** Batidas da música em tempo de timeline (só as que caem dentro do vídeo). */
   beats: readonly RhythmBeat[];
 }
+
+/**
+ * Um valor derivado do tempo e do estado de reprodução do player. O tempo muda várias
+ * vezes por segundo: só o componente que usa este hook é redesenhado, e só quando o valor
+ * derivado muda. `select` deve devolver um valor primitivo.
+ */
+export function usePlayer<T extends string | number | boolean>(
+  player: PreviewPlayer | null,
+  select: (timeSec: number, playing: boolean) => T,
+): T {
+  const subscribe = useCallback((cb: () => void) => player?.subscribe(cb) ?? (() => {}), [player]);
+  return useSyncExternalStore(subscribe, () => select(player?.timeSec ?? 0, player?.isPlaying ?? false));
+}
+
+export const usePlaying = (player: PreviewPlayer | null) => usePlayer(player, (_, playing) => playing);
 
 /**
  * Liga o `PreviewPlayer` ao projeto atual. O <canvas> (`canvasRef`) e a caixa na
@@ -44,7 +69,6 @@ export function usePreviewPlayer(
   const [player, setPlayer] = useState<PreviewPlayer | null>(null);
   const [unsupported, setUnsupported] = useState(false);
   const [backend, setBackend] = useState<MediaBackend | null>(null);
-  const [state, setState] = useState<PlayerState>({ timeSec: 0, durationSec: 0, playing: false });
 
   const aspect = useProject((s) => s.aspect);
   const fit = useProject((s) => s.fit);
@@ -61,9 +85,10 @@ export function usePreviewPlayer(
   const musicUrl = useStore(videoMusicStore, (s) => (s.status === "ready" ? (s.track?.url ?? null) : null));
   const fileBeats = useRhythm();
   const detected = useStore(videoMusicStore, (s) => (s.status === "ready" ? s.analysis?.beats : undefined));
+  const onBeat = usesBeats(effects);
   const pulseBeats = useMemo(
-    () => (effects.beatPulse > 0 && detected ? timelineBeats(detected, timeline.audio, timeline.durationSec) : []),
-    [effects.beatPulse, detected, timeline.audio, timeline.durationSec],
+    () => (onBeat && detected ? timelineBeats(detected, timeline.audio, timeline.durationSec) : []),
+    [onBeat, detected, timeline.audio, timeline.durationSec],
   );
   const [aw, ah] = aspect.split(":").map(Number) as [number, number];
 
@@ -85,10 +110,11 @@ export function usePreviewPlayer(
       return;
     }
     setPlayer(p);
-    const unsub = p.subscribe(setState);
-    if (import.meta.env.DEV || import.meta.env.VITE_SUSU_DEBUG === "1") window.__susuPreview = p;
+    if (import.meta.env.DEV || import.meta.env.VITE_SUSU_DEBUG === "1") {
+      window.__susuPreview = p;
+      window.__susuProject = videoProjectStore;
+    }
     return () => {
-      unsub();
       p.dispose();
       setPlayer(null);
       if (window.__susuPreview === p) delete window.__susuPreview;
@@ -150,6 +176,10 @@ export function usePreviewPlayer(
   const loop = useStore(timelineUi, (s) => s.loop);
   useEffect(() => player?.setLoop(loop), [player, loop]);
 
+  // Exportando: a prévia devolve memória e decodificadores de vídeo para a exportação.
+  const exporting = useStore(exportStore, (s) => s.status === "running" || s.status === "saving");
+  useEffect(() => player?.setSuspended(exporting), [player, exporting]);
+
   // Pausa ao sair do editor.
   useEffect(() => () => player?.pause(), [player]);
 
@@ -163,7 +193,6 @@ export function usePreviewPlayer(
 
   return {
     player,
-    state,
     unsupported,
     empty: timeline.segments.length === 0,
     aspect: [aw, ah],

@@ -19,11 +19,13 @@ import { Undo2 } from "@/components/animate-ui/icons/undo-2";
 import { Volume2 } from "@/components/animate-ui/icons/volume-2";
 import { EditorPanel, EditorToolbar, EditorTopBar } from "@/components/common/EditorShell";
 import { Button } from "@/components/ui/button";
+import { hasEffects } from "@/engine/render/effects";
 import { MediaLibrary } from "@/features/media-library";
 import { MusicPanel } from "@/features/music";
 import { isTemplateId } from "@/features/templates/catalog";
 import { formatTime } from "@/lib/format";
-import { isWideScreen } from "@/lib/screen";
+import { isWideScreen, useCoarsePointer } from "@/lib/screen";
+import { useBackClose } from "@/lib/use-back-close";
 import { cn } from "@/lib/utils";
 import { dragRegion } from "@/platform/window";
 
@@ -40,6 +42,7 @@ import { splitClipAt } from "./clip-actions";
 import { ExportPanel } from "./export/ExportPanel";
 import { historyStore, redo, undo } from "./history";
 import { useProject, useVideoTimeline } from "./hooks";
+import { ClipToolbar } from "./preview/ClipToolbar";
 import { PreviewStage, TimelineDock } from "./preview/PreviewStage";
 import { usePreviewPlayer } from "./preview/use-preview-player";
 import { projectSession, saveNow } from "./project-session";
@@ -133,6 +136,7 @@ function Editor() {
   const [saving, setSaving] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [focus, setFocus] = useState(false);
+  const touch = useCoarsePointer();
   const timeline = useVideoTimeline();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -140,11 +144,7 @@ function Editor() {
   const aspect = useProject((s) => s.aspect);
   const hasMusic = useStore(videoMusicStore, (s) => s.track !== null);
   const hasFilter = useProject(
-    (s) =>
-      s.filter.preset !== "none" ||
-      Object.values(s.filter.adjust).some((v) => v !== 0) ||
-      s.effects.letterbox > 0 ||
-      s.effects.beatPulse > 0,
+    (s) => s.filter.preset !== "none" || Object.values(s.filter.adjust).some((v) => v !== 0) || hasEffects(s.effects),
   );
   const templateId = useProject((s) => s.templateId);
   const hasTexts = useProject((s) => s.texts.length > 0);
@@ -202,13 +202,13 @@ function Editor() {
         const now = timelineRef.current;
         if (key === "s") {
           e.preventDefault();
-          const id = splitClipAt(now, player.state.timeSec);
+          const id = splitClipAt(now, player.timeSec);
           if (id) setPicked(id);
           return;
         }
         if (key === "m" && now.audio) {
           e.preventDefault();
-          videoProjectStore.getState().toggleMarker(now.audio.musicInSec + player.state.timeSec);
+          videoProjectStore.getState().toggleMarker(now.audio.musicInSec + player.timeSec);
           return;
         }
       }
@@ -256,8 +256,21 @@ function Editor() {
     [openTrim, openSettings],
   );
 
+  /** Toque: a mídia escolhida troca a barra do rodapé pela dela, e a gaveta aberta sai do caminho. */
+  const select = useCallback(
+    (id: string | null) => {
+      setPicked(id);
+      if (id && touch) setTool(null);
+    },
+    [touch],
+  );
+  const clipBar = touch && !focus && tool === null ? selectedId : null;
+  const deselect = useCallback(() => setPicked(null), []);
+  useBackClose(deselect, clipBar !== null);
+
   const openText = useCallback((id: string) => {
     selectText(id);
+    setPicked(null);
     setFocus(false);
     setTool("text");
   }, []);
@@ -268,7 +281,7 @@ function Editor() {
     text: (
       <TextPanel
         durationSec={timeline.durationSec}
-        getTime={() => player?.state.timeSec ?? 0}
+        getTime={() => player?.timeSec ?? 0}
         onSeek={(v) => player?.seek(v)}
       />
     ),
@@ -374,7 +387,7 @@ function Editor() {
             preview={preview}
             timeline={timeline}
             selectedId={selectedId}
-            onSelect={setPicked}
+            onSelect={select}
             onOpenItem={openFromTimeline}
             onTrim={openTrim}
             onCrop={openCrop}
@@ -399,7 +412,19 @@ function Editor() {
         )}
       </div>
 
-      {!focus && (
+      {clipBar && (
+        <ClipToolbar
+          bar
+          id={clipBar}
+          timeline={timeline}
+          player={player}
+          onTrim={openTrim}
+          onCrop={openCrop}
+          onAdjust={openSettings}
+          onClose={deselect}
+        />
+      )}
+      {!focus && !clipBar && (
         <EditorToolbar
           label={t("videoMaker.toolbar")}
           tools={TOOLS.map(({ id, icon }) => ({

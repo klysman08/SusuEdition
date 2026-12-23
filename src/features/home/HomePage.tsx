@@ -31,12 +31,12 @@ function FeatureCard({ to, icon: Icon, title, description, cta, accentClassName 
     <AnimateIcon animateOnHover asChild>
       <Link
         to={to}
-        className="group relative flex flex-col overflow-hidden rounded-2xl border bg-card p-4 text-card-foreground transition-all outline-none hover:-translate-y-0.5 hover:shadow-lg focus-visible:ring-2 focus-visible:ring-ring sm:p-6 md:p-7"
+        className="group relative flex flex-col items-center gap-2 overflow-hidden rounded-2xl border bg-card px-2 py-3 text-center text-card-foreground transition-all outline-none hover:-translate-y-0.5 hover:shadow-lg focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] motion-reduce:active:scale-100 sm:items-start sm:gap-0 sm:p-6 sm:text-left md:p-7"
       >
         <div
           aria-hidden
           className={cn(
-            "pointer-events-none absolute -top-16 -right-16 size-48 rounded-full opacity-25 blur-3xl transition-opacity group-hover:opacity-40",
+            "pointer-events-none absolute -top-16 -right-16 hidden size-48 rounded-full opacity-25 blur-3xl transition-opacity group-hover:opacity-40 sm:block",
             accentClassName,
           )}
         />
@@ -48,9 +48,11 @@ function FeatureCard({ to, icon: Icon, title, description, cta, accentClassName 
         >
           <Icon className="size-5 sm:size-6" aria-hidden />
         </div>
-        <h2 className="mt-3 text-base font-semibold tracking-tight sm:mt-5 sm:text-lg">{title}</h2>
-        <p className="mt-1 flex-1 text-sm text-muted-foreground sm:mt-1.5">{description}</p>
-        <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary sm:mt-6">
+        {/* No celular o cartão é um botão: só o ícone e a ação, para os projetos aparecerem logo. */}
+        <span className="text-xs leading-tight font-medium text-balance sm:hidden">{cta}</span>
+        <h2 className="mt-5 text-lg font-semibold tracking-tight max-sm:sr-only">{title}</h2>
+        <p className="mt-1.5 flex-1 text-sm text-muted-foreground max-sm:hidden">{description}</p>
+        <span className="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-primary max-sm:hidden">
           {cta}
           <ArrowRight className="size-4" aria-hidden />
         </span>
@@ -66,14 +68,13 @@ export function HomePage() {
   return (
     <div className="space-y-6 sm:space-y-10">
       <section>
-        <p className="text-sm font-medium text-primary">{t("app.tagline")}</p>
-        <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-balance sm:mt-2 sm:text-3xl md:text-4xl">
+        <h1 className="text-2xl font-semibold tracking-tight text-balance sm:text-3xl md:text-4xl">
           {t("home.greeting")}
         </h1>
         <p className="mt-1.5 text-sm text-muted-foreground sm:mt-2 sm:text-base">{t("home.subtitle")}</p>
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+      <section className="grid grid-cols-3 gap-2 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
         <FeatureCard
           to="/video-maker"
           icon={Clapperboard}

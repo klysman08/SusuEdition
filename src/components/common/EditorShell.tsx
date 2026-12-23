@@ -15,6 +15,7 @@ import { WindowControls } from "@/components/common/WindowControls";
 import { Button } from "@/components/ui/button";
 import { ScrollContainerContext } from "@/lib/scroll-container";
 import { useBackClose } from "@/lib/use-back-close";
+import { useDragDismiss } from "@/lib/use-drag-dismiss";
 import { cn } from "@/lib/utils";
 import { dragRegion } from "@/platform/window";
 
@@ -60,10 +61,12 @@ export function EditorPanel({
   children: ReactNode;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const grip = useDragDismiss(onClose);
   // Celular: o Voltar fecha a gaveta da ferramenta antes de sair do editor.
   useBackClose(onClose);
   return (
     <aside
+      data-drag-root=""
       aria-label={title}
       className="flex max-h-[38dvh] min-h-0 shrink flex-col border-t bg-background lg:max-h-none lg:w-[380px] lg:shrink-0 lg:border-t-0 lg:border-l xl:w-[420px]"
     >
@@ -71,9 +74,10 @@ export function EditorPanel({
         type="button"
         aria-label={closeLabel}
         onClick={onClose}
-        className="flex h-5 shrink-0 items-center justify-center outline-none focus-visible:bg-accent lg:hidden"
+        {...grip}
+        className="flex h-6 shrink-0 touch-none items-center justify-center outline-none focus-visible:bg-accent lg:hidden"
       >
-        <span className="h-1 w-9 rounded-full bg-border" />
+        <span className="h-1 w-9 rounded-full bg-muted-foreground/40" />
       </button>
       <header className="hidden h-11 shrink-0 items-center justify-between border-b pr-2 pl-4 lg:flex">
         <h2 className="text-sm font-semibold">{title}</h2>

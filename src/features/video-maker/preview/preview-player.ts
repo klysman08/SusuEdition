@@ -3,6 +3,7 @@ import {
   beatPulseAt,
   createWebGLCompositor,
   cropDecodeTarget,
+  frameEffects,
   layersAt,
   lookFilter,
   motionTransform,
@@ -73,6 +74,14 @@ const MUSIC_RESYNC_SEC = 0.6;
 const MUSIC_SLEW = 0.08;
 /** Desvio ignorado: a posição do áudio chega em degraus. */
 const MUSIC_DEADBAND_SEC = 0.02;
+/**
+ * Passando rápido pelas mídias (rolar a faixa): enquanto a mídia sob o cursor muda mais
+ * depressa que isto, aparece só o que já está na memória ou o thumbnail. Decodificar cada
+ * foto de 12 MP e abrir cada vídeo pelo caminho travava a rolagem no celular.
+ */
+const SKIM_SWITCH_MS = 250;
+/** Tempo parado na mesma mídia para carregar a versão nítida. */
+const SKIM_DWELL_MS = 110;
 /** Tempo máximo segurando a imagem à espera da música (ex.: reprodução bloqueada). */
 const MUSIC_WAIT_MAX_MS = 1500;
 
@@ -101,7 +110,12 @@ export class PreviewPlayer {
   private looping = false;
   /** Desde quando a imagem espera a música começar (0 = não está esperando). */
   private musicWaitSince = 0;
+  /** Mídia sob o cursor e desde quando (para reconhecer a passagem rápida). */
+  private cue = { key: "", since: 0, fast: false };
+  /** Recursos entregues a quem precisa deles agora (a exportação): nada é desenhado. */
+  private suspended = false;
   private listeners = new Set<(s: PlayerState) => void>();
+  private tickers = new Set<(timeSec: number, playing: boolean) => void>();
 
   constructor(canvas: HTMLCanvasElement) {
     this.compositor = createWebGLCompositor(canvas);
@@ -116,10 +130,45 @@ export class PreviewPlayer {
     return { timeSec: this.time, durationSec: this.input?.durationSec ?? 0, playing: this.playing };
   }
 
+  get timeSec(): number {
+    return this.time;
+  }
+
+  get isPlaying(): boolean {
+    return this.playing;
+  }
+
+  /** Estado para a interface: ~15 avisos por segundo tocando, mais um a cada mudança. */
   subscribe(cb: (s: PlayerState) => void): () => void {
     this.listeners.add(cb);
     cb(this.state);
     return () => this.listeners.delete(cb);
+  }
+
+  /** Avisado a cada quadro desenhado (o cursor da faixa anda junto com a imagem). */
+  onTick(cb: (timeSec: number, playing: boolean) => void): () => void {
+    this.tickers.add(cb);
+    cb(this.time, this.playing);
+    return () => this.tickers.delete(cb);
+  }
+
+  /**
+   * Pausa e devolve memória e decodificadores de vídeo (`true`), ou volta a desenhar
+   * (`false`). Usado durante a exportação, que disputa os mesmos recursos.
+   */
+  setSuspended(on: boolean): void {
+    if (on === this.suspended) return;
+    if (on) {
+      this.pause();
+      this.suspended = true;
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+      this.videos.release();
+      this.images.clear();
+    } else {
+      this.suspended = false;
+      this.settle();
+    }
   }
 
   setInput(input: PreviewInput): void {
@@ -186,13 +235,14 @@ export class PreviewPlayer {
       this.sfx.stop();
     }
     this.sfx.rewind(this.time);
+    // Quem mostra o tempo é avisado no próximo quadro: rolar a faixa busca várias vezes por quadro.
     this.settle();
-    this.emit(true);
   }
 
   dispose(): void {
     cancelAnimationFrame(this.raf);
     this.listeners.clear();
+    this.tickers.clear();
     this.music.pause();
     this.music.removeAttribute("src");
     this.music.load();
@@ -210,7 +260,7 @@ export class PreviewPlayer {
 
   /** Agenda um quadro (no máximo um por refresh). */
   private invalidate(): void {
-    if (!this.raf) this.raf = requestAnimationFrame(this.frame);
+    if (!this.raf && !this.suspended) this.raf = requestAnimationFrame(this.frame);
   }
 
   private emit(force = false): void {
@@ -238,6 +288,7 @@ export class PreviewPlayer {
     }
 
     this.render(input);
+    for (const tick of this.tickers) tick(this.time, this.playing);
     this.emit();
     if (this.playing || performance.now() < this.settleUntil) this.invalidate();
   };
@@ -290,6 +341,24 @@ export class PreviewPlayer {
     this.emit(true);
   }
 
+  /**
+   * O cursor está passando rápido pelas mídias? Só vale com a prévia parada: tocando, as
+   * próximas mídias são sempre preparadas.
+   */
+  private skimming(key: string): boolean {
+    const now = performance.now();
+    if (key !== this.cue.key) {
+      this.cue = { key, since: now, fast: now - this.cue.since < SKIM_SWITCH_MS };
+    }
+    if (this.playing || !this.cue.fast) return false;
+    if (now - this.cue.since < SKIM_DWELL_MS) {
+      // Garante um quadro depois da pausa, para a versão nítida entrar.
+      this.settleUntil = Math.max(this.settleUntil, now + SKIM_DWELL_MS + 50);
+      return true;
+    }
+    return false;
+  }
+
   private imageTarget(): Size {
     const { width, height } = this.compositor.size;
     const s = IMAGE_TARGET_SHORT / Math.max(1, Math.min(width, height));
@@ -301,7 +370,9 @@ export class PreviewPlayer {
     const layers = layersAt(input.segments, t);
     const target = this.imageTarget();
     const activeIds = new Set(layers.map((l) => l.segment.mediaId));
-    const upcoming = upcomingSegments(input.segments, t, PRELOAD_AHEAD_SEC);
+    const skim = this.skimming(layers.at(-1)?.segment.mediaId ?? "");
+    const upcoming = skim ? [] : upcomingSegments(input.segments, t, PRELOAD_AHEAD_SEC);
+    this.images.keepQueued(new Set([...activeIds, ...upcoming.map((s) => s.mediaId)]));
     const protect = new Set([...activeIds, ...upcoming.slice(0, 3).map((s) => s.mediaId)]);
 
     const drawn: CompositorLayer[] = [];
@@ -322,11 +393,8 @@ export class PreviewPlayer {
       };
 
       if (media.kind === "image") {
-        const bmp = this.images.get(
-          { id: media.id, url: media.url, thumbUrl: media.thumbUrl, size: media.size },
-          cropDecodeTarget(target, seg.crop),
-          true,
-        );
+        const req = { id: media.id, url: media.url, thumbUrl: media.thumbUrl, size: media.size };
+        const bmp = skim ? this.images.peek(req) : this.images.get(req, cropDecodeTarget(target, seg.crop), true);
         if (bmp) {
           const key = `${media.id}:${bmp.width}`;
           drawn.push({ key, source: bmp, size: media.size, dynamic: false, fit, alpha: layer.alpha, ...fx });
@@ -334,10 +402,10 @@ export class PreviewPlayer {
         continue;
       }
 
-      const el = this.videos.acquire(media.id, media.url, protect);
-      this.syncVideo(el, layer.sourceTimeSec, seg, layer.alpha, input.mix);
+      const el = skim ? this.videos.peek(media.id) : this.videos.acquire(media.id, media.url, protect);
+      if (el) this.syncVideo(el, layer.sourceTimeSec, seg, layer.alpha, input.mix);
       if (seg.keepAudio) duck += layer.alpha;
-      if (el.readyState >= 2 && el.videoWidth > 0) {
+      if (el && el.readyState >= 2 && el.videoWidth > 0) {
         drawn.push({
           key: `${media.id}:video`,
           source: el,
@@ -385,7 +453,8 @@ export class PreviewPlayer {
     this.videos.pauseExcept(activeIds);
     // Pausada: textos inteiros (sem animação) para editar vendo o resultado.
     const overlay = this.textLayer.render(input.texts, t, input.durationSec, this.compositor.size, !this.playing);
-    this.compositor.draw(drawn, input.background, input.filter, input.effects, overlay);
+    const effects = frameEffects(input.effects, input.beats, t);
+    this.compositor.draw(drawn, input.background, input.filter, effects, overlay);
     this.compositor.retain(new Set(drawn.map((d) => d.key)));
 
     // Música: volume com fade-out e ducking; corrige deriva do relógio.
