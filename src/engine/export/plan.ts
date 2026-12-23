@@ -34,6 +34,20 @@ export function frameCount(durationSec: number, fps: number): number {
   return Math.max(0, Math.round(durationSec * fps));
 }
 
+/**
+ * Leva cada corte ao quadro de saída mais próximo. Sem isso ele só apareceria no quadro
+ * seguinte, até 33 ms (a 30 fps) depois da batida; assim o erro é de meio quadro, para
+ * qualquer lado.
+ */
+export function alignToFrames(segments: readonly TimelineSegment[], fps: number): TimelineSegment[] {
+  const starts = segments.map((s) => Math.round(s.startSec * fps) / fps);
+  return segments.map((s, i) => {
+    const startSec = starts[i]!;
+    const durationSec = (starts[i + 1] ?? s.startSec + s.durationSec) - startSec;
+    return { ...s, startSec, durationSec, sourceOutSec: s.sourceInSec + durationSec };
+  });
+}
+
 /** Tamanho estimado do MP4 (vídeo + áudio + ~2% de contêiner). */
 export function estimateBytes(durationSec: number, videoBitrate: number, withAudio: boolean): number {
   const bits = durationSec * (videoBitrate + (withAudio ? AUDIO_BITRATE : 0));

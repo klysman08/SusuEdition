@@ -11,6 +11,7 @@
  */
 import type { FitBackground, FitMode, Size } from "../types";
 import { FILTER_GLSL, FILTER_KEYS, FILTER_UNIFORMS, isNeutralFilter, type FilterAdjust } from "./filters";
+import type { FrameEffects } from "./effects";
 import { transitionIndex, type TransitionKind } from "../timeline/transitions";
 import type { ClipCrop } from "../timeline/types";
 import { croppedSize } from "./crop";
@@ -41,12 +42,6 @@ export interface CompositorLayer {
    * Ausente ou "fade" = mistura por opacidade.
    */
   transition?: TransitionKind;
-}
-
-/** Efeitos aplicados ao quadro pronto. */
-export interface FrameEffects {
-  /** Barras de cinema: fração da altura coberta por cada barra (0 = sem barras). */
-  letterbox?: number;
 }
 
 /** Imagem transparente do tamanho do quadro posta por cima de tudo (textos). */
@@ -113,8 +108,17 @@ uniform int u_radius;
 uniform vec2 u_tap;
 uniform bool u_filter;
 uniform bool u_rgba;
+uniform bool u_finish;
+// Acabamento do quadro: grão, cores separadas, clarão e o desenho do grão.
+uniform vec4 u_fin;
+uniform vec2 u_grainCells;
 ${FILTER_GLSL}
 out vec4 o;
+float hash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
 void main() {
   // Camada transparente (alfa pré-multiplicado no envio da textura).
   if (u_rgba) {
@@ -124,6 +128,12 @@ void main() {
   vec3 c;
   if (u_radius == 0) {
     c = texture(u_tex, v_uv).rgb;
+    if (u_finish && u_fin.y > 0.0) {
+      // Vermelho para fora e azul para dentro, crescendo do centro para as bordas.
+      vec2 off = (v_uv - 0.5) * u_fin.y * 0.035;
+      c.r = texture(u_tex, v_uv - off).r;
+      c.b = texture(u_tex, v_uv + off).b;
+    }
   } else {
     vec3 acc = vec3(0.0);
     float wsum = 0.0;
@@ -137,8 +147,18 @@ void main() {
     c = acc / wsum;
   }
   if (u_filter) c = applyFilter(c, v_pos);
+  if (u_finish) {
+    c += (1.0 - c) * u_fin.z;
+    // Mais visível nos tons médios, como na película.
+    float mid = 1.0 - 0.7 * abs(2.0 * dot(c, LUMA) - 1.0);
+    float n = hash(floor(v_pos * u_grainCells) + u_fin.w * vec2(17.0, 59.0)) - 0.5;
+    c = clamp(c + n * u_fin.x * 0.34 * mid, 0.0, 1.0);
+  }
   o = vec4(c * u_dim, 1.0) * u_alpha;
 }`;
+
+/** Grãos no lado menor do quadro. */
+const GRAIN_CELLS_SHORT = 540;
 
 interface Target {
   fb: WebGLFramebuffer | null;
@@ -209,6 +229,9 @@ export function createWebGLCompositor(
     tap: u("u_tap"),
     filter: u("u_filter"),
     rgba: u("u_rgba"),
+    finish: u("u_finish"),
+    fin: u("u_fin"),
+    grainCells: u("u_grainCells"),
     fAspect: u("u_fAspect"),
   };
   const UF = Object.fromEntries(FILTER_KEYS.map((k) => [k, u(FILTER_UNIFORMS[k])])) as Record<
@@ -463,9 +486,11 @@ export function createWebGLCompositor(
         drawOverlay(overlay);
         return;
       }
-      // Com filtro, o quadro é montado num framebuffer e passa pelo shader de cor no fim.
+      // Com filtro ou efeito, o quadro é montado num framebuffer e passa pelo shader no fim.
       const fx = filter && !isNeutralFilter(filter) ? filter : null;
-      const out = fx ? ensureFrameTarget() : screen();
+      const finish = !!effects && ((effects.grain ?? 0) > 0 || (effects.chroma ?? 0) > 0 || (effects.flash ?? 0) > 0);
+      const lastPass = !!fx || finish;
+      const out = lastPass ? ensureFrameTarget() : screen();
       const full = { x: 0, y: 0, w: size.width, h: size.height };
       const shaded = second && second.alpha > 0 && second.transition && second.transition !== "fade";
       if (second && shaded) {
@@ -486,9 +511,17 @@ export function createWebGLCompositor(
           fromTarget = null;
         }
       }
-      if (fx) {
+      if (lastPass) {
         bindTarget(screen());
-        quad(out.tex!, full, { flipV: true, filter: fx });
+        if (finish) {
+          gl.uniform1i(U.finish, 1);
+          gl.uniform4f(U.fin, effects.grain ?? 0, effects.chroma ?? 0, effects.flash ?? 0, effects.grainSeed ?? 0);
+          // Grão do mesmo tamanho em qualquer resolução: a prévia mostra o que será exportado.
+          const cell = Math.min(size.width, size.height) / GRAIN_CELLS_SHORT;
+          gl.uniform2f(U.grainCells, size.width / cell, size.height / cell);
+        }
+        quad(out.tex!, full, { flipV: true, filter: fx ?? undefined });
+        if (finish) gl.uniform1i(U.finish, 0);
       } else if (frameTarget) {
         freeTarget(frameTarget);
         frameTarget = null;

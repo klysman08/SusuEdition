@@ -4,7 +4,16 @@ import { DEFAULT_AUDIO_MIX } from "../audio/mix";
 import { duckWeightAt, musicGainAt, videoGainAt } from "../audio/envelope";
 import { StereoResampler } from "../audio/resampler";
 import type { TimelineSegment } from "../timeline";
-import { estimateBytes, exportFileName, frameCount, lowerQuality, planVideoFrames, resolveExport } from "./plan";
+import {
+  alignToFrames,
+  estimateBytes,
+  exportFileName,
+  frameCount,
+  lowerQuality,
+  planVideoFrames,
+  resolveExport,
+} from "./plan";
+import { layersAt } from "../render/schedule";
 
 const seg = (i: number, kind: "image" | "video", start: number, dur: number, extra: Partial<TimelineSegment> = {}) =>
   ({
@@ -107,5 +116,23 @@ describe("envelopes de áudio", () => {
     expect(videoGainAt(segments, 1, DEFAULT_AUDIO_MIX, 3)).toBeCloseTo(0.8);
     expect(videoGainAt(segments, 1, DEFAULT_AUDIO_MIX, 4)).toBe(0);
     expect(videoGainAt(segments, 0, DEFAULT_AUDIO_MIX, 1)).toBe(0);
+  });
+});
+
+describe("alignToFrames", () => {
+  it("leva cada corte ao quadro mais próximo sem abrir buracos nem mudar a duração total", () => {
+    // Batidas a 124 BPM não coincidem com quadros a 30 fps.
+    const beat = 60 / 124;
+    const segments = Array.from({ length: 12 }, (_, i) => seg(i, "image", i * 4 * beat, 4 * beat));
+    const out = alignToFrames(segments, 30);
+    const total = 48 * beat;
+    out.forEach((s, i) => {
+      expect(Math.abs(s.startSec - segments[i]!.startSec)).toBeLessThanOrEqual(1 / 60 + 1e-9);
+      expect(s.startSec + s.durationSec).toBeCloseTo(out[i + 1]?.startSec ?? total, 9);
+      // O quadro calculado como `f / fps` já mostra a mídia nova.
+      const frame = Math.round(s.startSec * 30);
+      expect(layersAt(out, frame / 30)[0]!.index).toBe(i);
+      if (i > 0) expect(layersAt(out, (frame - 1) / 30)[0]!.index).toBe(i - 1);
+    });
   });
 });

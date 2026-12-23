@@ -28,6 +28,7 @@ import {
   createWebGLCompositor,
   cropDecodeTarget,
   decodeSize,
+  frameEffects,
   layersAt,
   lookFilter,
   motionTransform,
@@ -41,12 +42,41 @@ import {
   AUDIO_SAMPLE_RATE,
   frameCount,
   planVideoFrames,
+  alignToFrames,
   segmentFrameRange,
   type ResolvedExport,
 } from "./plan";
-import type { ChunkAck, ChunkMessage, ExportJob, FromWorker, ToWorker } from "./protocol";
+import type { ChunkAck, ChunkMessage, ExportJob, ExportWaits, FromWorker, ToWorker } from "./protocol";
 
 declare const self: DedicatedWorkerGlobalScope;
+
+const DEBUG = import.meta.env.VITE_SUSU_DEBUG === "1";
+
+/** Cache de leitura de cada vídeo: até três ficam abertos ao mesmo tempo. */
+const VIDEO_CACHE_BYTES = 16 * 1024 * 1024;
+/**
+ * Fotos decodificadas ao mesmo tempo. Uma foto de 50 MP ocupa ~200 MB aberta: num ritmo
+ * rápido, abrir todas as dos próximos segundos juntas esgotava a memória do celular.
+ */
+const PARALLEL_IMAGES = 2;
+
+/** Executa no máximo `max` tarefas ao mesmo tempo, na ordem em que foram pedidas. */
+function limiter(max: number) {
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (active >= max) await new Promise<void>((resolve) => waiting.push(resolve));
+    else active++;
+    try {
+      return await task();
+    } finally {
+      const next = waiting.shift();
+      // A vaga passa direto para a próxima da fila.
+      if (next) next();
+      else active--;
+    }
+  };
+}
 
 let cancelled = false;
 const post = (m: FromWorker) => self.postMessage(m);
@@ -81,7 +111,7 @@ class VideoReader {
   private last: VideoSample | null = null;
 
   constructor(source: ProbeSource, times: number[]) {
-    this.input = new Input({ source: makeSource(source, 32 * 1024 * 1024), formats: ALL_FORMATS });
+    this.input = new Input({ source: makeSource(source, VIDEO_CACHE_BYTES), formats: ALL_FORMATS });
     this.iter = this.input
       .getPrimaryVideoTrack()
       .then((track) => (track ? new VideoSampleSink(track).samplesAtTimestamps(times) : null));
@@ -139,11 +169,12 @@ async function run(job: ExportJob, port: MessagePort) {
   const used = await pickVideo(job.candidates);
   const { width, height } = used.size;
   const fps = used.fps;
+  const segments = alignToFrames(job.segments, fps);
   const totalFrames = frameCount(job.durationSec, fps);
   const outSize = { width, height };
 
   const mixerInput = {
-    segments: job.segments,
+    segments,
     durationSec: job.durationSec,
     audio: job.audio,
     mix: job.mix,
@@ -179,40 +210,85 @@ async function run(job: ExportJob, port: MessagePort) {
   const durations = new Map(
     Object.entries(job.media).map(([id, m]) => [id, m.durationSec ?? Number.POSITIVE_INFINITY]),
   );
-  const videoPlans = planVideoFrames(job.segments, fps, totalFrames, durations);
+  const videoPlans = planVideoFrames(segments, fps, totalFrames, durations);
   const readers = new Map<number, VideoReader>();
   const images = new Map<number, Promise<ImageBitmap | null>>();
-  const imageRanges = job.segments.map((s, i) =>
-    s.kind === "image" ? segmentFrameRange(job.segments, i, fps, totalFrames) : null,
+  const imageRanges = segments.map((s, i) =>
+    s.kind === "image" ? segmentFrameRange(segments, i, fps, totalFrames) : null,
   );
 
+  const withImageSlot = limiter(PARALLEL_IMAGES);
   const loadImage = (i: number) => {
     let p = images.get(i);
     if (!p) {
-      const m = job.media[job.segments[i]!.mediaId];
+      const m = job.media[segments[i]!.mediaId];
       p = m
-        ? sourceBlob(m.source)
-            .then((blob) => {
-              // Foto cortada: decodifica maior, para a parte que aparece ter a resolução do quadro.
-              const size = decodeSize(m.size, cropDecodeTarget(outSize, job.segments[i]!.crop));
-              return createImageBitmap(blob, {
-                imageOrientation: "from-image",
-                resizeWidth: size.width,
-                resizeHeight: size.height,
-                resizeQuality: "high",
-              });
-            })
-            .catch(() => null)
+        ? withImageSlot(async () => {
+            const blob = await sourceBlob(m.source);
+            // Foto cortada: decodifica maior, para a parte que aparece ter a resolução do quadro.
+            const size = decodeSize(m.size, cropDecodeTarget(outSize, segments[i]!.crop));
+            return createImageBitmap(blob, {
+              imageOrientation: "from-image",
+              resizeWidth: size.width,
+              resizeHeight: size.height,
+              resizeQuality: "high",
+            });
+          }).catch(() => null)
         : Promise.resolve(null);
       images.set(i, p);
     }
     return p;
   };
 
+  const waits: ExportWaits = { video: 0, image: 0, encode: 0, audio: 0 };
+  const timed = async <T>(key: keyof ExportWaits, wait: Promise<T>): Promise<T> => {
+    const from = performance.now();
+    try {
+      return await wait;
+    } finally {
+      waits[key] += performance.now() - from;
+    }
+  };
+
   const AUDIO_BLOCK = AUDIO_SAMPLE_RATE; // 1 s
   let audioFrames = 0;
   const totalAudioFrames = Math.round(job.durationSec * AUDIO_SAMPLE_RATE);
   let lastProgress = 0;
+
+  /** Mixa e codifica o áudio até `untilSec`, em blocos de 1 s. */
+  const writeAudio = async (untilSec: number) => {
+    if (!mixer || !audioSource) return;
+    while (!cancelled && audioFrames < totalAudioFrames && audioFrames / AUDIO_SAMPLE_RATE <= untilSec) {
+      const n = Math.min(AUDIO_BLOCK, totalAudioFrames - audioFrames);
+      const [L, R] = await mixer.render(audioFrames / AUDIO_SAMPLE_RATE, n);
+      const data = new Float32Array(n * 2);
+      data.set(L, 0);
+      data.set(R, n);
+      const sample = new AudioSample({
+        data,
+        format: "f32-planar",
+        numberOfChannels: 2,
+        sampleRate: AUDIO_SAMPLE_RATE,
+        timestamp: audioFrames / AUDIO_SAMPLE_RATE,
+      });
+      await audioSource.add(sample);
+      sample.close();
+      audioFrames += n;
+    }
+  };
+  /** Bloco de áudio em andamento: corre junto com o vídeo, que não para para esperá-lo. */
+  let audioTask: Promise<void> | null = null;
+  let audioError: unknown = null;
+  const startAudio = (untilSec: number) => {
+    audioTask ??= writeAudio(untilSec)
+      .catch((err: unknown) => {
+        audioError ??= err;
+      })
+      .finally(() => {
+        audioTask = null;
+      });
+    return audioTask;
+  };
 
   try {
     await output.start();
@@ -224,7 +300,7 @@ async function run(job: ExportJob, port: MessagePort) {
       // Abre leitores de vídeo um pouco antes (1 s) para esconder a latência.
       for (const plan of videoPlans) {
         if (!readers.has(plan.index) && f >= plan.firstFrame - fps && f <= plan.lastFrame) {
-          const m = job.media[job.segments[plan.index]!.mediaId];
+          const m = job.media[segments[plan.index]!.mediaId];
           if (m) readers.set(plan.index, new VideoReader(m.source, plan.sourceTimes));
         }
       }
@@ -235,14 +311,15 @@ async function run(job: ExportJob, port: MessagePort) {
 
       const frames = new Map<number, VideoSample | null>();
       for (const plan of videoPlans) {
-        if (f >= plan.firstFrame && f <= plan.lastFrame)
-          frames.set(plan.index, (await readers.get(plan.index)?.next()) ?? null);
+        const reader = readers.get(plan.index);
+        if (reader && f >= plan.firstFrame && f <= plan.lastFrame)
+          frames.set(plan.index, await timed("video", reader.next()));
       }
 
       const toClose: VideoFrame[] = [];
       const layers: CompositorLayer[] = [];
       const pulse = beatPulseAt(job.beats, t, job.effects.beatPulse);
-      for (const l of layersAt(job.segments, t)) {
+      for (const l of layersAt(segments, t)) {
         const seg = l.segment;
         const m = job.media[seg.mediaId];
         if (!m) continue;
@@ -254,7 +331,7 @@ async function run(job: ExportJob, port: MessagePort) {
           transition: l.transition,
         };
         if (m.kind === "image") {
-          const bmp = await loadImage(l.index);
+          const bmp = await timed("image", loadImage(l.index));
           if (bmp) {
             layers.push({ key: `i${l.index}`, source: bmp, size: m.size, dynamic: false, fit, alpha: l.alpha, ...fx });
           }
@@ -276,10 +353,10 @@ async function run(job: ExportJob, port: MessagePort) {
         }
       }
       const overlay = textLayer.render(job.texts ?? [], t, job.durationSec, { width, height });
-      compositor.draw(layers, job.background, job.filter, job.effects, overlay);
+      compositor.draw(layers, job.background, job.filter, frameEffects(job.effects, job.beats, t), overlay);
       compositor.retain(new Set(layers.map((l) => l.key)));
       for (const vf of toClose) vf.close();
-      await video.add(t, 1 / fps);
+      await timed("encode", video.add(t, 1 / fps));
 
       // Libera fontes que já saíram de cena.
       for (const plan of videoPlans) {
@@ -295,34 +372,27 @@ async function run(job: ExportJob, port: MessagePort) {
         }
       });
 
-      // Áudio intercalado: mantém ~1 s à frente do vídeo.
-      if (mixer && audioSource) {
-        while (audioFrames < totalAudioFrames && audioFrames / AUDIO_SAMPLE_RATE <= t + 1) {
-          const n = Math.min(AUDIO_BLOCK, totalAudioFrames - audioFrames);
-          const [L, R] = await mixer.render(audioFrames / AUDIO_SAMPLE_RATE, n);
-          const data = new Float32Array(n * 2);
-          data.set(L, 0);
-          data.set(R, n);
-          const sample = new AudioSample({
-            data,
-            format: "f32-planar",
-            numberOfChannels: 2,
-            sampleRate: AUDIO_SAMPLE_RATE,
-            timestamp: audioFrames / AUDIO_SAMPLE_RATE,
-          });
-          await audioSource.add(sample);
-          sample.close();
-          audioFrames += n;
+      // Áudio intercalado: 1 a 2 s à frente do vídeo, que só espera se ele ficar para trás.
+      if (audioSource && audioFrames < totalAudioFrames) {
+        const ahead = audioFrames / AUDIO_SAMPLE_RATE - t;
+        if (ahead <= 2) {
+          const task = startAudio(t + 1);
+          if (ahead <= 0.5) await timed("audio", task);
         }
       }
+      if (audioError) throw audioError;
 
       const now = performance.now();
       if (now - lastProgress > 200 || f === totalFrames - 1) {
         lastProgress = now;
-        post({ type: "progress", frame: f + 1, totalFrames });
+        post({ type: "progress", frame: f + 1, totalFrames, ...(DEBUG ? { waits } : {}) });
       }
     }
 
+    if (audioTask) await audioTask;
+    await startAudio(Number.POSITIVE_INFINITY);
+    if (audioError) throw audioError;
+    if (cancelled) throw new DOMException("cancelado", "AbortError");
     await output.finalize();
     post({ type: "done", frames: totalFrames });
   } catch (err) {
@@ -330,6 +400,7 @@ async function run(job: ExportJob, port: MessagePort) {
     if (cancelled) post({ type: "cancelled" });
     else throw err;
   } finally {
+    if (audioTask) await audioTask;
     for (const r of readers.values()) await r.dispose();
     for (const p of images.values()) void p.then((b) => b?.close());
     mixer?.dispose();

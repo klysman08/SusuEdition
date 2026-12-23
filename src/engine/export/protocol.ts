@@ -40,10 +40,18 @@ export type ToWorker = { type: "start"; job: ExportJob; port: MessagePort } | { 
 
 export type FromWorker =
   | { type: "started"; used: ResolvedExport; fallback: boolean; audioCodec: "aac" | "aac-wasm" | null }
-  | { type: "progress"; frame: number; totalFrames: number }
+  | {
+      type: "progress";
+      frame: number;
+      totalFrames: number;
+      /** Só com `VITE_SUSU_DEBUG=1`: tempo (ms) que o laço passou esperando cada etapa. */
+      waits?: ExportWaits;
+    }
   | { type: "done"; frames: number }
   | { type: "cancelled" }
   | { type: "error"; message: string };
+
+export type ExportWaits = Record<"video" | "image" | "encode" | "audio", number>;
 
 /** Pedaço do MP4 enviado pelo worker pelo `MessagePort` (escrita posicional). */
 export interface ChunkMessage {

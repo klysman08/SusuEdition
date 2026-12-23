@@ -11,7 +11,6 @@ export {
   type Compositor,
   type CompositorLayer,
   type CompositorOverlay,
-  type FrameEffects,
 } from "./webgl-compositor";
 export * from "./text";
 export * from "./filters";

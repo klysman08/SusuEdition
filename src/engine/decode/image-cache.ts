@@ -47,12 +47,7 @@ export class ImageCache {
   get(req: ImageRequest, target: Size, priority: boolean): ImageBitmap | null {
     const e = this.entry(req.id);
     e.lastUsed = performance.now();
-    if (!e.thumb && !e.loadingThumb && req.thumbUrl) {
-      e.loadingThumb = true;
-      decode(req.thumbUrl)
-        .then((bmp) => this.store(req.id, "thumb", bmp))
-        .catch(() => {});
-    }
+    this.loadThumb(req, e);
     // Re-decodifica quando o alvo cresceu (ex.: zoom na colagem) — a versão atual
     // continua sendo usada até a nova chegar.
     const want = decodeSize(req.size, target);
@@ -67,6 +62,38 @@ export class ImageCache {
     return e.full ?? e.thumb;
   }
 
+  /**
+   * Bitmap que já está na memória, sem disparar a decodificação da foto inteira. O
+   * thumbnail (leve) ainda é carregado se faltar: serve para passar rápido pelas fotos.
+   */
+  peek(req: ImageRequest): ImageBitmap | null {
+    const e = this.entry(req.id);
+    e.lastUsed = performance.now();
+    this.loadThumb(req, e);
+    return e.full ?? e.thumb;
+  }
+
+  /** Tira da fila as fotos que ninguém mais espera (o cursor já passou por elas). */
+  keepQueued(ids: ReadonlySet<string>): void {
+    if (this.queue.length === 0) return;
+    this.queue = this.queue.filter(({ req }) => {
+      if (ids.has(req.id)) return true;
+      const e = this.entries.get(req.id);
+      if (e) e.loadingFull = false;
+      return false;
+    });
+  }
+
+  /** Libera todas as fotos; as próximas chamadas a `get` carregam de novo. */
+  clear(): void {
+    for (const e of this.entries.values()) {
+      e.thumb?.close();
+      e.full?.close();
+    }
+    this.entries.clear();
+    this.queue = [];
+  }
+
   /** Pré-carrega sem retornar nada. */
   prefetch(req: ImageRequest, target: Size): void {
     this.get(req, target, false);
@@ -74,12 +101,15 @@ export class ImageCache {
 
   dispose(): void {
     this.disposed = true;
-    for (const e of this.entries.values()) {
-      e.thumb?.close();
-      e.full?.close();
-    }
-    this.entries.clear();
-    this.queue = [];
+    this.clear();
+  }
+
+  private loadThumb(req: ImageRequest, e: Entry) {
+    if (e.thumb || e.loadingThumb || !req.thumbUrl) return;
+    e.loadingThumb = true;
+    decode(req.thumbUrl)
+      .then((bmp) => this.store(req.id, "thumb", bmp))
+      .catch(() => {});
   }
 
   private entry(id: string): Entry {

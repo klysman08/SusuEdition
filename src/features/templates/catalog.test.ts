@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { beatPulseAt, withPulse } from "@/engine/render";
+import { DEFAULT_VIDEO_EFFECTS } from "@/engine/render/effects";
 import { isTransitionKind, MOTION_KINDS } from "@/engine/timeline";
 import { DEFAULT_VIDEO_PROJECT, withDefaults, type VideoProjectSettings } from "@/features/video-maker/project-store";
 import en from "@/i18n/locales/en.json";
@@ -36,7 +37,10 @@ describe("catálogo de templates", () => {
     }
     for (const m of tpl.timeline.motionSet ?? []) expect(MOTION_KINDS).toContain(m);
     expect(tpl.effects?.letterbox ?? 0).toBeLessThanOrEqual(0.2);
-    expect(tpl.effects?.beatPulse ?? 0).toBeLessThanOrEqual(1);
+    for (const value of Object.values(tpl.effects ?? {})) {
+      expect(value).toBeGreaterThanOrEqual(0);
+      expect(value).toBeLessThanOrEqual(1);
+    }
     expect(tpl.tags.length).toBeGreaterThan(0);
   });
 
@@ -98,7 +102,7 @@ describe("templateSettings", () => {
     expect(s.timeline.keepVideoAudio).toBe(true);
     // ...e o template manda no ritmo, nos efeitos e no filtro.
     expect(s.timeline.beatSync.preset).toBe("accents");
-    expect(s.effects).toEqual({ letterbox: 0.09, beatPulse: 0.6 });
+    expect(s.effects).toEqual({ ...DEFAULT_VIDEO_EFFECTS, letterbox: 0.09, beatPulse: 0.6, grain: 0.25 });
     expect(s.filter.preset).toBe("dramatic");
   });
 
@@ -109,7 +113,7 @@ describe("templateSettings", () => {
   it("trocar de template não deixa sobras do anterior", () => {
     const first = templateSettings(TEMPLATES.cinematicBeat, DEFAULT_VIDEO_PROJECT);
     const second = templateSettings(TEMPLATES.memories, first);
-    expect(second.effects).toEqual({ letterbox: 0, beatPulse: 0 });
+    expect(second.effects).toEqual(DEFAULT_VIDEO_EFFECTS);
     expect(second.timeline.motionSet).toBeUndefined();
     expect(second.timeline.motionOnVideos).toBe(false);
     expect(second.templateId).toBe("memories");
@@ -129,7 +133,7 @@ describe("projetos antigos", () => {
       timeline: { ...DEFAULT_VIDEO_PROJECT.timeline, transition: { kind: "fade", durationSec: 0.5 } },
       mix: { musicGain: 0.5, videoGain: 1, duckingGain: 0.35 },
     } as unknown as Partial<VideoProjectSettings>);
-    expect(old.effects).toEqual({ letterbox: 0, beatPulse: 0 });
+    expect(old.effects).toEqual(DEFAULT_VIDEO_EFFECTS);
     expect(old.templateId).toBeNull();
     expect(old.mix.sfxGain).toBe(DEFAULT_VIDEO_PROJECT.mix.sfxGain);
     expect(old.timeline.transitionSound).toBe("none");

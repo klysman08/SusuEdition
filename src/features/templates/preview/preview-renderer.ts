@@ -10,6 +10,7 @@ import {
   beatPulseAt,
   createWebGLCompositor,
   isNeutralFilter,
+  frameEffects,
   layersAt,
   motionTransform,
   resolveFilter,
@@ -137,7 +138,7 @@ function draw(entry: Entry, t: number) {
       transition: l.transition,
     };
   });
-  r.compositor.draw(layers, scene.background, scene.filter, scene.effects);
+  r.compositor.draw(layers, scene.background, scene.filter, frameEffects(scene.effects, scene.beats, t));
   entry.ctx.drawImage(r.canvas, 0, 0, entry.ctx.canvas.width, entry.ctx.canvas.height);
 }
 

@@ -4,6 +4,7 @@
  */
 import type { ClipLook, MotionKind } from "../timeline/types";
 import type { Beat } from "../types";
+import { beatEnvelope, lastBeatIndex } from "./effects";
 import { NEUTRAL_ADJUST, resolveFilter, type FilterAdjust } from "./filters";
 import type { Rect } from "./fit";
 
@@ -90,18 +91,10 @@ const BEAT_PULSE_DECAY = 9;
  * volta rápido. `beats`: tempos da timeline, em ordem. Retorna 0 quando não há pulso.
  */
 export function beatPulseAt(beats: readonly Beat[], t: number, intensity: number): number {
-  if (intensity <= 0 || beats.length === 0) return 0;
-  let lo = 0;
-  let hi = beats.length - 1;
-  if (beats[0]!.timeSec > t) return 0;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (beats[mid]!.timeSec <= t) lo = mid;
-    else hi = mid - 1;
-  }
-  const beat = beats[lo]!;
-  const pulse =
-    intensity * BEAT_PULSE_ZOOM * (0.45 + 0.55 * beat.strength) * Math.exp(-(t - beat.timeSec) * BEAT_PULSE_DECAY);
+  if (intensity <= 0) return 0;
+  const beat = beats[lastBeatIndex(beats, t)];
+  if (!beat) return 0;
+  const pulse = intensity * BEAT_PULSE_ZOOM * beatEnvelope(beat, t, BEAT_PULSE_DECAY);
   return pulse < 1e-4 ? 0 : pulse;
 }
 
