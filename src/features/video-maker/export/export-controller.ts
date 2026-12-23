@@ -97,7 +97,7 @@ export async function buildJob(timeline: TimelineResult): Promise<ExportJob> {
     durationSec: timeline.durationSec,
     audio: timeline.audio,
     media,
-    music: music.status === "ready" && music.track && timeline.audio ? backend.probeSource(music.track.id) : null,
+    music: timeline.audio ? music.parts.map((part) => ({ part, source: backend.probeSource(part.mediaId) })) : [],
     fit: project.fit,
     background: project.background,
     filter: isNeutralFilter(filter) ? null : filter,

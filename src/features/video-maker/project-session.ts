@@ -10,17 +10,19 @@ import { createStore } from "zustand/vanilla";
 
 import i18n from "@/i18n";
 import { cancelPendingVideos, restoreMedia, sourceIds, sourceOf } from "@/features/media-library";
-import { restoreMusic } from "@/features/music";
+import { restoreMusic, type MusicState } from "@/features/music";
 import { getMediaBackend, releaseMedia } from "@/platform/media";
 import { getProjectStorage } from "@/platform/projects";
 
-import { resetHistory, withoutHistory } from "./history";
+import { absorbMusic, resetHistory, withoutHistory } from "./history";
 import {
   parseProjectFile,
   parseSummary,
   PROJECT_VERSION,
   projectFingerprint,
+  projectMusicClips,
   remapOverrides,
+  type ProjectMusicClip,
   type ProjectMusicRef,
   type ProjectSummary,
   type VideoProjectFile,
@@ -84,6 +86,17 @@ function defaultName(): string {
   return i18n.t("projects.defaultName", { date });
 }
 
+/** Os áudios da música para gravar (os que não vieram de um arquivo ficam de fora). */
+function musicRefOf(music: MusicState): ProjectMusicRef | null {
+  const refs = music.clips.flatMap(({ track, selection, join }, i): ProjectMusicClip[] => {
+    const { id, uri, name, size } = track;
+    if (!uri) return [];
+    return [{ id, uri, name, size, selection, ...(i > 0 || music.clips.length > 1 ? { join } : {}) }];
+  });
+  const [first, ...more] = refs;
+  return first ? { ...first, snapToBeats: music.snapToBeats, ...(more.length > 0 ? { more } : {}) } : null;
+}
+
 /** Estado atual do editor no formato do arquivo de projeto. */
 export function buildProjectFile(now = Date.now()): VideoProjectFile {
   const session = projectSession.getState();
@@ -110,24 +123,9 @@ export function buildProjectFile(now = Date.now()): VideoProjectFile {
   const known = new Set(media.map((m) => m.id));
   const overrides = Object.fromEntries(Object.entries(settings.overrides).filter(([id]) => known.has(id)));
 
-  const track = music.track;
-  const musicRef: ProjectMusicRef | null =
-    pendingMusic && music.status !== "ready"
-      ? pendingMusic
-      : track?.uri
-        ? {
-            id: track.id,
-            uri: track.uri,
-            name: track.name,
-            size: track.size,
-            selection: music.selection,
-            snapToBeats: music.snapToBeats,
-          }
-        : null;
-
   const selection = music.status === "ready" ? music.selection : null;
   const rhythm = musicRhythm(music.analysis, settings.markers, settings.timeline.beatSync.barShift);
-  const timeline = computeTimeline(order, items, overrides, settings.timeline, selection, rhythm);
+  const timeline = computeTimeline(order, items, overrides, settings.timeline, selection, rhythm, music.tempo);
 
   return {
     version: PROJECT_VERSION,
@@ -138,12 +136,12 @@ export function buildProjectFile(now = Date.now()): VideoProjectFile {
       updatedAt: now,
       mediaCount: media.length,
       // Com a música ainda carregando, a duração calculada seria a do vídeo sem ela.
-      durationSec: pendingMusic && music.status !== "ready" ? restoredDuration : timeline.durationSec,
+      durationSec: pendingMusic ? restoredDuration : timeline.durationSec,
       aspect: settings.aspect,
       coverId: first ? sourceOf(first) : null,
     },
     media,
-    music: musicRef,
+    music: pendingMusic ?? musicRefOf(music),
     settings: { ...settings, overrides },
   };
 }
@@ -207,13 +205,13 @@ async function clearEditor(): Promise<void> {
   pendingMusic = null;
   lastSaved = "";
   const ids = sourceIds(videoMediaStore.getState().items, videoMediaStore.getState().order);
-  const musicId = videoMusicStore.getState().track?.id;
+  const musicIds = videoMusicStore.getState().clips.map((c) => c.track.id);
   cancelPendingVideos(ids);
   videoMediaStore.getState().clear();
   videoMusicStore.getState().clear();
   videoProjectStore.getState().reset();
   projectSession.setState({ ...EMPTY });
-  await releaseMedia(musicId ? [...ids, musicId] : ids).catch(() => {});
+  await releaseMedia([...ids, ...musicIds]).catch(() => {});
 }
 
 /** Salva o projeto atual e deixa o editor vazio, pronto para um projeto novo. */
@@ -280,14 +278,22 @@ async function loadProject(id: string): Promise<OpenResult> {
       projectSession.setState({ status: "saved" });
 
       const music = file.music
-        ? restoreMusic(videoMusicStore, backend, file.music, () => epoch === mine)
+        ? restoreMusic(
+            videoMusicStore,
+            backend,
+            { clips: projectMusicClips(file.music), snapToBeats: file.music.snapToBeats },
+            () => epoch === mine,
+          )
             .then((r) => r === "ok" || r === "cancelled")
             .catch(() => false)
+            .finally(() => {
+              if (epoch !== mine) return;
+              pendingMusic = null;
+              absorbMusic();
+            })
         : Promise.resolve(true);
       void Promise.all([report.processed, music]).finally(() => {
-        if (epoch !== mine) return;
-        pendingMusic = null;
-        scheduleSave();
+        if (epoch === mine) scheduleSave();
       });
       try {
         localStorage.setItem(LAST_PROJECT_KEY, id);

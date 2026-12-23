@@ -28,8 +28,8 @@ export function useMediaUrl(id: string | null): string | null {
 }
 
 /**
- * Batidas da música (tempo do arquivo) com energia, compassos e mudanças de seção.
- * Recalculado só quando a análise da faixa, os marcadores ou o tempo 1 mudam.
+ * Batidas da música (tempo da música) com energia, compassos e mudanças de seção.
+ * Recalculado só quando a música, os marcadores ou o tempo 1 mudam.
  */
 export function useRhythm(): readonly RhythmBeat[] {
   const analysis = useStore(videoMusicStore, (s) => s.analysis);
@@ -43,11 +43,12 @@ export function useVideoTimeline(): TimelineResult {
   const order = useStore(videoMediaStore, (s) => s.order);
   const items = useStore(videoMediaStore, (s) => s.items);
   const selection = useStore(videoMusicStore, (s) => (s.status === "ready" ? s.selection : null));
+  const tempo = useStore(videoMusicStore, (s) => s.tempo);
   const beats = useRhythm();
   const settings = useProject((s) => s.timeline);
   const overrides = useProject((s) => s.overrides);
   return useMemo(
-    () => computeTimeline(order, items, overrides, settings, selection, beats),
-    [order, items, overrides, settings, selection, beats],
+    () => computeTimeline(order, items, overrides, settings, selection, beats, tempo),
+    [order, items, overrides, settings, selection, beats, tempo],
   );
 }

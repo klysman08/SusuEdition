@@ -211,6 +211,8 @@ export function Timeline({
   const zoom = useStore(timelineUi, (s) => s.zoom);
   const audioHeight = useStore(timelineUi, (s) => s.audioHeight);
   const analysis = useStore(videoMusicStore, (s) => (s.status === "ready" ? s.analysis : null));
+  const musicParts = useStore(videoMusicStore, (s) => s.parts);
+  const musicClips = useStore(videoMusicStore, (s) => s.clips);
   const minClipSec = useProject((s) => s.timeline.minClipSec);
   const texts = useProject((s) => s.texts);
 
@@ -229,6 +231,13 @@ export function Timeline({
   const fade = timeline.audio?.fadeOutSec ?? 0;
   const selectedIndex = selectedId ? segments.findIndex((s) => s.mediaId === selectedId) : -1;
   const selected = selectedIndex >= 0 ? segments[selectedIndex] : undefined;
+  const musicIn = timeline.audio?.musicInSec ?? 0;
+  const joins = useMemo(() => {
+    const names = new Map(musicClips.map((c) => [c.clipId, c.track.name]));
+    return musicParts
+      .slice(1)
+      .map((p) => ({ timeSec: p.startSec - musicIn, endSec: p.endSec - musicIn, name: names.get(p.clipId) ?? "" }));
+  }, [musicParts, musicClips, musicIn]);
   const beatTimes = useMemo(() => beats.map((b) => b.timeSec), [beats]);
 
   useLayoutEffect(() => {
@@ -639,6 +648,7 @@ export function Timeline({
                   beats={beats}
                   peaks={analysis.peaks}
                   musicDurationSec={analysis.durationSec}
+                  joins={joins}
                 />
               </div>
             ) : (

@@ -11,6 +11,7 @@ export * from "./envelope";
 export * from "./mix";
 export * from "./pcm";
 export * from "./peaks";
+export * from "./playlist";
 export * from "./resampler";
 export * from "./selection";
 export * from "./sfx";

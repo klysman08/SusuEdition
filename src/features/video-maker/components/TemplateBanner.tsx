@@ -26,7 +26,7 @@ export function TemplateBanner() {
 
   const pickMusic = async () => {
     const backend = await getMediaBackend();
-    const result = await loadMusic(videoMusicStore, backend, await backend.pickAudio());
+    const result = await loadMusic(videoMusicStore, backend, await backend.pickAudio(), "replaceAll");
     if (result === "unsupported") toast.warning(t("music.unsupported"));
     else if (result === "error") toast.error(t("music.error"), { description: videoMusicStore.getState().error });
   };

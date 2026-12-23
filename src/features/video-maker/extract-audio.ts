@@ -15,7 +15,7 @@ import {
 
 import { makeSource } from "@/engine/decode/source";
 import { sourceOf } from "@/features/media-library";
-import { loadRegisteredMusic, type LoadMusicResult } from "@/features/music";
+import { addMusicFiles, type LoadMusicResult } from "@/features/music";
 import { getExportPlatform, type SavedExport } from "@/platform/export";
 import { getMediaBackend } from "@/platform/media";
 
@@ -108,16 +108,12 @@ export async function extractAudioToFile(
   }
 }
 
-/** Usa a trilha de áudio da mídia `id` como a música do vídeo (com análise de batidas). */
-export async function setVideoAudioAsMusic(id: string): Promise<LoadMusicResult> {
+/** Põe a trilha de áudio da mídia `id` na música do vídeo, depois das que já existem. */
+export async function addVideoAudioToMusic(id: string): Promise<LoadMusicResult> {
   const item = videoMediaStore.getState().items[id];
   if (!item) return "error";
   const backend = await getMediaBackend();
-  return loadRegisteredMusic(videoMusicStore, backend, {
-    id: sourceOf(item),
-    name: item.name,
-    uri: item.uri,
-    size: item.size,
-    kind: "video",
-  });
+  return addMusicFiles(videoMusicStore, backend, [
+    { id: sourceOf(item), name: item.name, uri: item.uri, size: item.size, kind: "video" },
+  ]);
 }

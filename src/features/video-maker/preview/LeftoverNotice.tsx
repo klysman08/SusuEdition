@@ -33,6 +33,7 @@ function includeAll(): TimelineResult {
     musicDurationSec: music.analysis?.durationSec ?? 0,
   });
   if (plan.selection) music.setSelection(plan.selection);
+  const now = videoMusicStore.getState();
   // Um número fixo de batidas por mídia impediria de encurtar: volta ao automático.
   const timeline = { ...plan.timeline, beatSync: { ...project.timeline.beatSync, every: undefined } };
   project.patchTimeline(timeline);
@@ -41,8 +42,9 @@ function includeAll(): TimelineResult {
     items,
     project.overrides,
     { ...project.timeline, ...timeline },
-    plan.selection ?? selection,
-    musicRhythm(music.analysis, project.markers, project.timeline.beatSync.barShift),
+    selection && now.selection,
+    musicRhythm(now.analysis, project.markers, project.timeline.beatSync.barShift),
+    now.tempo,
   );
 }
 

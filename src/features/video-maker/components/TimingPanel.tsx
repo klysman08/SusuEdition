@@ -11,6 +11,7 @@ import { formatTime } from "@/lib/format";
 import { useProject } from "../hooks";
 import { videoMediaStore, videoMusicStore, videoProjectStore } from "../store";
 import { LabeledValue, Section } from "@/components/common/Section";
+import { MusicShortNotice } from "./MusicShortNotice";
 import { BeatSyncSection, PhotoMotionSection, TransitionSection } from "./RhythmSections";
 
 const QUICK = [15, 30, 60] as const;
@@ -24,7 +25,6 @@ function Summary({ timeline }: { timeline: TimelineResult }) {
   const total = useStore(videoMediaStore, (s) => s.order.length);
   const dropped = timeline.warnings.find((w) => w.kind === "itemsDropped");
   const short = timeline.warnings.find((w) => w.kind === "contentShorterThanMusic");
-  const musicShort = timeline.warnings.find((w) => w.kind === "musicShorterThanVideo");
 
   return (
     <section className="flex items-start gap-3 rounded-xl border bg-gradient-to-br from-primary/10 to-transparent p-3 sm:gap-4 sm:p-5">
@@ -40,7 +40,7 @@ function Summary({ timeline }: { timeline: TimelineResult }) {
         <p className="text-sm text-muted-foreground">
           {total === 0 ? t("timing.noMedia") : t("timing.itemsUsed", { used: timeline.segments.length, total })}
         </p>
-        {(dropped || short || musicShort) && (
+        {(dropped || short) && (
           <ul className="mt-2 space-y-1 text-xs">
             {dropped?.kind === "itemsDropped" && (
               <li className="flex gap-1.5 text-amber-600 dark:text-amber-400">
@@ -52,12 +52,6 @@ function Summary({ timeline }: { timeline: TimelineResult }) {
               <li className="flex gap-1.5 text-muted-foreground">
                 <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
                 {t("timing.warnShort", { content: formatTime(short.contentSec) })}
-              </li>
-            )}
-            {musicShort?.kind === "musicShorterThanVideo" && (
-              <li className="flex gap-1.5 text-muted-foreground">
-                <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
-                {t("timing.warnMusicShort", { music: formatTime(musicShort.musicSec) })}
               </li>
             )}
           </ul>
@@ -97,6 +91,7 @@ export function TimingPanel({ timeline, onGoToMusic }: { timeline: TimelineResul
     <div className="space-y-3 sm:space-y-4">
       <Summary timeline={timeline} />
 
+      <MusicShortNotice timeline={timeline} />
       <BeatSyncSection timeline={timeline} onGoToMusic={onGoToMusic} />
 
       <Section title={t("timing.perItemTitle")} description={t("timing.videoHint")}>

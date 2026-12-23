@@ -13,9 +13,11 @@ interface Props {
   timeline: TimelineResult;
   /** Batidas em tempo de timeline (0 = início do vídeo). */
   beats: readonly RhythmBeat[];
-  /** Picos 0..1 do arquivo de música inteiro. */
+  /** Picos 0..1 da música inteira. */
   peaks: readonly number[];
   musicDurationSec: number;
+  /** Onde cada áudio depois do primeiro começa (tempo de timeline) e o nome dele. */
+  joins: readonly { timeSec: number; endSec: number; name: string }[];
 }
 
 const BAR_W = 2;
@@ -25,6 +27,14 @@ const MAX_CANVAS_PX = 8192;
 
 function cssVar(el: Element, name: string, fallback: string): string {
   return getComputedStyle(el).getPropertyValue(name).trim() || fallback;
+}
+
+/** Corta o texto com reticências para caber em `max` pixels. */
+function fitText(ctx: CanvasRenderingContext2D, text: string, max: number): string {
+  if (ctx.measureText(text).width <= max) return text;
+  let end = text.length - 1;
+  while (end > 1 && ctx.measureText(`${text.slice(0, end)}…`).width > max) end--;
+  return `${text.slice(0, end).trimEnd()}…`;
 }
 
 /**
@@ -46,6 +56,7 @@ export const AudioLane = memo(function AudioLane({
   beats,
   peaks,
   musicDurationSec,
+  joins,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { resolvedTheme } = useTheme();
@@ -74,6 +85,7 @@ export const AudioLane = memo(function AudioLane({
 
     const primary = cssVar(canvas, "--primary", "#e11d48");
     const fg = cssVar(canvas, "--foreground", "#111");
+    const bg = cssVar(canvas, "--background", "#fff");
     const d = timeline.durationSec;
     const xOf = (t: number) => t * pxPerSec - from;
 
@@ -154,8 +166,30 @@ export const AudioLane = memo(function AudioLane({
       const h = section ? height : bar ? Math.max(9, height * 0.42) : Math.max(5, height * (0.16 + 0.12 * b.strength));
       ctx.fillRect(Math.round(x), 0, section ? 2 : 1, h);
     }
+    // Emendas entre os áudios: linha tracejada e o nome de quem entra.
+    ctx.font = "500 10px system-ui, sans-serif";
+    ctx.textBaseline = "middle";
+    for (const join of joins) {
+      const x = Math.round(xOf(join.timeSec));
+      if (x > width || xOf(join.endSec) < 0) continue;
+      ctx.fillStyle = fg;
+      ctx.globalAlpha = 0.9;
+      for (let y = 0; y < height; y += 5) ctx.fillRect(x, y, 1, 3);
+      const room = xOf(join.endSec) - x - 14;
+      if (room < 24 || height < 28) continue;
+      const name = fitText(ctx, `♪ ${join.name}`, Math.min(room, 150));
+      const w = ctx.measureText(name).width + 8;
+      ctx.fillStyle = bg;
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.roundRect(x + 3, height - 17, w, 14, 4);
+      ctx.fill();
+      ctx.fillStyle = fg;
+      ctx.globalAlpha = 1;
+      ctx.fillText(name, x + 7, height - 9.5);
+    }
     ctx.globalAlpha = 1;
-  }, [height, width, from, pxPerSec, timeline, plan, beats, cuts, peaks, musicDurationSec, norm, resolvedTheme]);
+  }, [height, width, from, pxPerSec, timeline, plan, beats, cuts, peaks, musicDurationSec, joins, norm, resolvedTheme]);
 
   return (
     <canvas

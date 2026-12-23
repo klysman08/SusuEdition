@@ -1,4 +1,4 @@
-import { clamp01, musicVolumeAt, type AudioMix } from "@/engine/audio";
+import { clamp01, musicCues, musicVolumeAt, type AudioMix } from "@/engine/audio";
 import {
   beatPulseAt,
   createWebGLCompositor,
@@ -18,9 +18,10 @@ import {
 } from "@/engine/render";
 import type { AudioPlan, TimelineSegment } from "@/engine/timeline";
 import type { Beat, FitBackground, FitMode, Size } from "@/engine/types";
+import { DECK_RESYNC_SEC, MusicDeck, type DeckPart } from "@/features/music/music-deck";
 
 import { ImageCache } from "@/engine/decode/image-cache";
-import { SfxPlayer } from "./sfx-player";
+import { SfxPlayer } from "@/features/music/sfx-player";
 import { VideoPool } from "./video-pool";
 
 export interface PreviewMedia {
@@ -37,7 +38,8 @@ export interface PreviewInput {
   durationSec: number;
   audio: AudioPlan | null;
   media: ReadonlyMap<string, PreviewMedia>;
-  musicUrl: string | null;
+  /** Áudios da música, em ordem (vazio = sem música). */
+  music: readonly DeckPart[];
   fit: FitMode;
   background: FitBackground;
   /** Filtro global já resolvido; `null` = sem filtro. */
@@ -64,13 +66,9 @@ const PRELOAD_AHEAD_SEC = 6;
 const THUMB_TARGET: Size = { width: 320, height: 320 };
 const VIDEO_DRIFT_SEC = 0.3;
 /**
- * Música como relógio mestre: a imagem acompanha o áudio com ajustes suaves e o áudio
- * só é reposicionado num desvio grande. Reposicionar o <audio> faz ele parar para
- * recarregar (no Android ~150 ms), então corrigir desvios pequenos assim gerava cortes
- * em cadeia.
+ * Música como relógio mestre: a imagem acompanha o áudio com ajustes suaves (fração do
+ * desvio corrigida por quadro) e o áudio só é reposicionado num desvio grande.
  */
-const MUSIC_RESYNC_SEC = 0.6;
-/** Fração do desvio que a imagem corrige por quadro ao seguir a música. */
 const MUSIC_SLEW = 0.08;
 /** Desvio ignorado: a posição do áudio chega em degraus. */
 const MUSIC_DEADBAND_SEC = 0.02;
@@ -88,13 +86,13 @@ const MUSIC_WAIT_MAX_MS = 1500;
 /**
  * Player do preview: relógio próprio (performance.now), composição WebGL a cada
  * quadro, vídeos via <video> (decodificação por hardware, leitura por HTTP Range)
- * e a música num <audio> sincronizado. Sem React: a UI só chama play/pause/seek.
+ * e a música num `MusicDeck` sincronizado. Sem React: a UI só chama play/pause/seek.
  */
 export class PreviewPlayer {
   private compositor: Compositor;
   private images: ImageCache;
   private videos: VideoPool;
-  private music: HTMLAudioElement;
+  private music = new MusicDeck();
   private sfx = new SfxPlayer();
   private textLayer = new TextLayerRenderer();
   private input: PreviewInput | null = null;
@@ -110,6 +108,8 @@ export class PreviewPlayer {
   private looping = false;
   /** Desde quando a imagem espera a música começar (0 = não está esperando). */
   private musicWaitSince = 0;
+  /** Quanto de vídeo com som estava na tela no último quadro (abaixa a música). */
+  private duck = 0;
   /** Mídia sob o cursor e desde quando (para reconhecer a passagem rápida). */
   private cue = { key: "", since: 0, fast: false };
   /** Recursos entregues a quem precisa deles agora (a exportação): nada é desenhado. */
@@ -121,9 +121,6 @@ export class PreviewPlayer {
     this.compositor = createWebGLCompositor(canvas);
     this.images = new ImageCache(() => this.invalidate());
     this.videos = new VideoPool(() => this.settle(300));
-    this.music = new Audio();
-    this.music.preload = "auto";
-    this.music.crossOrigin = "anonymous";
   }
 
   get state(): PlayerState {
@@ -172,16 +169,13 @@ export class PreviewPlayer {
   }
 
   setInput(input: PreviewInput): void {
-    const prevMusic = this.input?.musicUrl ?? null;
     this.input = input;
-    if (input.musicUrl !== prevMusic) {
-      this.music.pause();
-      if (input.musicUrl) this.music.src = input.musicUrl;
-      else this.music.removeAttribute("src");
-      if (this.playing) this.syncMusic(true);
-    }
+    this.music.setParts(input.music);
+    if (!this.playing && input.audio) this.music.prime(input.audio.musicInSec + this.time);
     if (this.time > input.durationSec) this.time = input.durationSec;
-    this.sfx.setSegments(input.segments, this.time);
+    const { audio } = input;
+    const cues = audio ? musicCues(input.music, audio.musicInSec, audio.musicOutSec) : [];
+    this.sfx.setSegments(input.segments, this.time, cues);
     this.settle();
     this.emit(true);
   }
@@ -243,9 +237,7 @@ export class PreviewPlayer {
     cancelAnimationFrame(this.raf);
     this.listeners.clear();
     this.tickers.clear();
-    this.music.pause();
-    this.music.removeAttribute("src");
-    this.music.load();
+    this.music.dispose();
     this.sfx.dispose();
     this.videos.dispose();
     this.images.dispose();
@@ -300,14 +292,14 @@ export class PreviewPlayer {
   private advanceClock(input: PreviewInput): void {
     const now = performance.now();
     const audio = input.audio;
-    const musicOn = !!audio && !!input.musicUrl && audio.musicInSec + this.time < audio.musicOutSec;
-    if (!musicOn) {
+    const at = audio ? audio.musicInSec + this.time : 0;
+    const clock = audio && at < audio.musicOutSec ? this.music.clock(at) : null;
+    if (!audio || !clock) {
       this.musicWaitSince = 0;
       this.time = this.timeStart + (now - this.wallStart) / 1000;
       return;
     }
-    const m = this.music;
-    if (m.paused || m.seeking || m.readyState < 3) {
+    if (clock.position === null) {
       this.musicWaitSince ||= now;
       if (now - this.musicWaitSince < MUSIC_WAIT_MAX_MS) {
         // Imagem parada até o áudio sair.
@@ -320,9 +312,9 @@ export class PreviewPlayer {
     }
     this.musicWaitSince = 0;
     const wall = this.timeStart + (now - this.wallStart) / 1000;
-    const err = m.currentTime - audio.musicInSec - wall;
+    const err = clock.position - audio.musicInSec - wall;
     // Desvio grande: syncMusic reposiciona o áudio.
-    if (Math.abs(err) <= MUSIC_RESYNC_SEC && Math.abs(err) > MUSIC_DEADBAND_SEC) this.timeStart += err * MUSIC_SLEW;
+    if (Math.abs(err) <= DECK_RESYNC_SEC && Math.abs(err) > MUSIC_DEADBAND_SEC) this.timeStart += err * MUSIC_SLEW;
     // Nunca volta no tempo: com o áudio atrás, a imagem só espera.
     const next = this.timeStart + (now - this.wallStart) / 1000;
     if (next < this.time) this.timeStart += this.time - next;
@@ -458,7 +450,7 @@ export class PreviewPlayer {
     this.compositor.retain(new Set(drawn.map((d) => d.key)));
 
     // Música: volume com fade-out e ducking; corrige deriva do relógio.
-    this.music.volume = musicVolumeAt(t, input.audio, input.durationSec, input.mix, duck);
+    this.duck = duck;
     if (this.playing) {
       this.syncMusic(false);
       this.sfx.tick(t, input.mix.sfxGain);
@@ -486,14 +478,13 @@ export class PreviewPlayer {
 
   private syncMusic(force: boolean): void {
     const input = this.input;
-    if (!input?.audio || !input.musicUrl) return;
-    const target = input.audio.musicInSec + this.time;
-    if (target >= input.audio.musicOutSec) {
+    if (!input?.audio || this.music.empty) return;
+    const at = input.audio.musicInSec + this.time;
+    if (at >= input.audio.musicOutSec) {
       this.music.pause();
       return;
     }
-    const drift = Math.abs(this.music.currentTime - target);
-    if (force || (drift > MUSIC_RESYNC_SEC && !this.music.seeking)) this.music.currentTime = target;
-    if (this.music.paused) void this.music.play().catch(() => {});
+    const volume = musicVolumeAt(this.time, input.audio, input.durationSec, input.mix, this.duck);
+    this.music.sync(at, volume, true, force);
   }
 }

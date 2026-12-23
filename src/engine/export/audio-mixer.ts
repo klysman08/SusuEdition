@@ -1,6 +1,6 @@
 /**
- * Mixagem do áudio final em blocos (48 kHz estéreo): trecho da música + áudio
- * original dos vídeos que mantêm o som + efeitos sonoros das transições, com fade-out,
+ * Mixagem do áudio final em blocos (48 kHz estéreo): áudios da música (com as emendas
+ * entre eles) + áudio original dos vídeos que mantêm o som + efeitos sonoros das transições, com fade-out,
  * ducking e volumes.
  * Cada fonte é lida em streaming (nada inteiro na memória).
  */
@@ -8,12 +8,14 @@ import { ALL_FORMATS, AudioSampleSink, Input, type AudioSample } from "mediabunn
 
 import { musicGainAt, videoGainAt } from "../audio/envelope";
 import type { AudioMix } from "../audio/mix";
+import { musicCues, partGainAt } from "../audio/playlist";
 import { StereoResampler } from "../audio/resampler";
 import { mixSfxInto, sfxEvents, type SfxEvent } from "../audio/sfx";
 import type { ProbeSource } from "../decode/probe-protocol";
 import { makeSource } from "../decode/source";
 import type { AudioPlan, TimelineSegment } from "../timeline";
 import { AUDIO_SAMPLE_RATE } from "./plan";
+import type { MusicSource } from "./protocol";
 
 /** Granularidade dos envelopes de volume (10 ms). */
 const GAIN_STEP = 480;
@@ -104,25 +106,32 @@ export interface MixerInput {
   durationSec: number;
   audio: AudioPlan | null;
   mix: AudioMix;
-  music: ProbeSource | null;
+  music: readonly MusicSource[];
   videoSources: ReadonlyMap<string, ProbeSource>;
 }
 
 export class AudioMixer {
-  private music: TrackReader | null;
+  /** Áudios da música abertos agora (dois durante um cruzamento). */
+  private music = new Map<number, TrackReader>();
   private readers = new Map<number, TrackReader>();
   private sfx: SfxEvent[];
 
   constructor(private readonly input: MixerInput) {
-    this.sfx = input.mix.sfxGain > 0 ? sfxEvents(input.segments) : [];
-    const plan = input.audio;
-    this.music = plan && input.music ? new TrackReader(input.music, plan.musicInSec, plan.musicOutSec) : null;
+    const { audio, music } = input;
+    const cues = audio
+      ? musicCues(
+          music.map((m) => m.part),
+          audio.musicInSec,
+          audio.musicOutSec,
+        )
+      : [];
+    this.sfx = input.mix.sfxGain > 0 ? [...sfxEvents(input.segments), ...cues] : [];
   }
 
   /** O vídeo final tem trilha de áudio? */
   static hasAudio(input: MixerInput): boolean {
     return (
-      (!!input.audio && !!input.music) ||
+      (!!input.audio && input.music.length > 0) ||
       input.segments.some((s) => s.keepAudio) ||
       (input.mix.sfxGain > 0 && input.segments.some((s) => s.sfx))
     );
@@ -137,19 +146,37 @@ export class AudioMixer {
     const tmpR = new Float32Array(frames);
     const rate = AUDIO_SAMPLE_RATE;
 
-    if (this.music) {
-      await this.music.read(tmpL, tmpR, 0, frames);
-      for (let k = 0; k < frames; k += GAIN_STEP) {
-        const g = musicGainAt(segments, audio, durationSec, mix, t0 + (k + GAIN_STEP / 2) / rate);
-        const end = Math.min(frames, k + GAIN_STEP);
+    const t1 = t0 + frames / rate;
+    for (let i = 0; audio && i < this.input.music.length; i++) {
+      const { part, source } = this.input.music[i]!;
+      const start = Math.max(0, part.startSec - audio.musicInSec);
+      const partEnd = Math.min(part.endSec, audio.musicOutSec) - audio.musicInSec;
+      if (partEnd <= t0 || start >= t1) continue;
+      const from = Math.max(0, Math.round((start - t0) * rate));
+      const to = Math.min(frames, Math.round((partEnd - t0) * rate));
+      if (to <= from) continue;
+      let reader = this.music.get(i);
+      if (!reader) {
+        const inSec = audio.musicInSec + Math.max(start, t0) - part.startSec + part.fileInSec;
+        reader = new TrackReader(source, inSec, part.fileInSec + part.endSec - part.startSec);
+        this.music.set(i, reader);
+      }
+      await reader.read(tmpL, tmpR, from, to - from);
+      for (let k = from; k < to; k += GAIN_STEP) {
+        const t = t0 + (k + GAIN_STEP / 2) / rate;
+        const g = musicGainAt(segments, audio, durationSec, mix, t) * partGainAt(part, audio.musicInSec + t);
+        const end = Math.min(to, k + GAIN_STEP);
         for (let j = k; j < end; j++) {
           L[j]! += tmpL[j]! * g;
           R[j]! += tmpR[j]! * g;
         }
       }
+      if (partEnd <= t1) {
+        reader.dispose();
+        this.music.delete(i);
+      }
     }
 
-    const t1 = t0 + frames / rate;
     for (let i = 0; i < segments.length; i++) {
       const seg = segments[i]!;
       if (!seg.keepAudio) continue;
@@ -190,7 +217,8 @@ export class AudioMixer {
   }
 
   dispose() {
-    this.music?.dispose();
+    for (const r of this.music.values()) r.dispose();
+    this.music.clear();
     for (const r of this.readers.values()) r.dispose();
     this.readers.clear();
   }

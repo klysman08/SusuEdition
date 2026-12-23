@@ -1,7 +1,7 @@
 import type { SfxKind } from "../audio/sfx";
 import { normalizeCrop } from "../render/crop";
 import { applyCuts, BEAT_SYNC_PRESETS, clampTransition, musicalDuration, syncCutsToBeats } from "./beat-sync";
-import { barLength, medianInterval } from "./rhythm";
+import { barLength, medianInterval, tempoLookup } from "./rhythm";
 import { TRANSITIONS } from "./transitions";
 import type {
   AudioPlan,
@@ -90,13 +90,24 @@ function plan(item: TimelineItem, s: TimelineSettings): Planned {
  * planejamento: assim entram tantas mídias quantas a música pede e os cortes caem no
  * compasso, em vez de deslizar por ele com durações como 4,3 batidas.
  */
-function planInBeats(items: Planned[], s: TimelineSettings, period: number, perBar: number): Planned[] {
+function planInBeats(
+  items: Planned[],
+  s: TimelineSettings,
+  periodAt: (t: number) => number,
+  perBar: number,
+): Planned[] {
   const { every } = s.beatSync;
+  let at = 0;
   return items.map((p) => {
-    if (p.locked) return p;
-    const wanted = every ? every * period : p.durationSec;
-    const durationSec = musicalDuration(wanted, period, { perBar, minSec: s.minClipSec, maxSec: p.maxSec });
-    return { ...p, durationSec: Math.min(durationSec, p.maxSec) };
+    let durationSec = p.durationSec;
+    if (!p.locked) {
+      const period = periodAt(at);
+      const wanted = every ? every * period : p.durationSec;
+      durationSec = musicalDuration(wanted, period, { perBar, minSec: s.minClipSec, maxSec: p.maxSec });
+      durationSec = Math.min(durationSec, p.maxSec);
+    }
+    at += durationSec;
+    return p.locked ? p : { ...p, durationSec };
   });
 }
 
@@ -212,7 +223,7 @@ export function buildTimeline(input: BuildTimelineInput): TimelineResult {
   const warnings: TimelineWarning[] = [];
 
   const beats = s.beatSync.enabled && music && input.beats && input.beats.length > 0 ? input.beats : null;
-  const period = beats ? medianInterval(beats) : 0;
+  const periodAt = tempoLookup(input.tempo, music?.inSec ?? 0, beats ? medianInterval(beats) : 0);
   const perBar = beats ? barLength(beats) : 4;
   const sum = (items: readonly Planned[]) => items.reduce((a, p) => a + p.durationSec, 0);
 
@@ -220,7 +231,7 @@ export function buildTimeline(input: BuildTimelineInput): TimelineResult {
   let contentSec = sum(planned);
   let target = targetDuration(input, contentSec);
   if (beats && beats.length > 1) {
-    const inBeats = planInBeats(planned, s, period, perBar);
+    const inBeats = planInBeats(planned, s, periodAt, perBar);
     const sec = sum(inBeats);
     // Arredondar não pode encurtar um vídeo que preenchia a música nem deixar de fora
     // mídias que cabiam: nesses casos só a sincronia ajusta as durações.
@@ -243,7 +254,7 @@ export function buildTimeline(input: BuildTimelineInput): TimelineResult {
     }
   }
 
-  if (beats && s.overflow === "drop") kept = settleTail(kept, planned, period, s.minClipSec, warnings);
+  if (beats && s.overflow === "drop") kept = settleTail(kept, planned, periodAt(target), s.minClipSec, warnings);
 
   let segments: TimelineSegment[] = [];
   let cursor = 0;
@@ -293,6 +304,7 @@ export function buildTimeline(input: BuildTimelineInput): TimelineResult {
       flexibility: s.beatSync.flexibility,
       minClipSec: s.minClipSec,
       beatsPerBar: perBar,
+      ...(input.tempo?.length ? { periodAt } : {}),
       locked: kept.map((p) => p.locked),
     });
     segments = applyCuts(

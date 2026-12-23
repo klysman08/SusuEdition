@@ -1,3 +1,19 @@
 export { MusicPanel } from "./components/MusicPanel";
-export { loadMusic, loadRegisteredMusic, restoreMusic, type LoadMusicResult } from "./load-music";
-export { createMusicStore, type MusicState, type MusicStore, type MusicTrack } from "./store";
+export {
+  addMusicFiles,
+  loadMusic,
+  restoreMusic,
+  type LoadMusicResult,
+  type MusicPlacement,
+  type SavedMusicClip,
+} from "./load-music";
+export {
+  createClip,
+  createMusicStore,
+  isReady,
+  type MusicClip,
+  type MusicState,
+  type MusicStore,
+  type MusicTrack,
+  type ReadyClip,
+} from "./store";

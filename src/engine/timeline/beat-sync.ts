@@ -37,6 +37,8 @@ export interface BeatSyncOptions {
   minClipSec: number;
   /** Tempos por compasso (4 por padrão). */
   beatsPerBar?: number;
+  /** Segundos por batida em cada instante (padrão: a mediana das batidas). */
+  periodAt?: (timeSec: number) => number;
   /**
    * Segmentos com duração travada (ajuste manual): nunca mudam de tamanho. O corte que
    * abre uma sequência de travados continua livre para buscar uma batida; os demais
@@ -160,6 +162,7 @@ export function syncCutsToBeats(
   const last = segments[n - 1]!;
   const fullEnd = last.startSec + last.durationSec;
   const period = medianInterval(beats);
+  const periodAt = opts.periodAt ?? (() => period);
   const perBar = opts.beatsPerBar ?? 4;
   const base = segments.map((s) => s.durationSec);
   const isLocked = (i: number) => opts.locked?.[i] === true;
@@ -201,9 +204,11 @@ export function syncCutsToBeats(
   // Faixa de duração permitida por segmento. O piso de 0,6 batida garante que a
   // batida mais próxima esteja sempre ao alcance.
   const factor = 2 ** (flex * FLEX_OCTAVES);
-  const reach = period * 0.6;
-  const lo = base.map((b) => Math.min(b, Math.max(opts.minClipSec, Math.min(b / factor, b - reach))));
-  const hi = base.map((b, i) => Math.max(b, Math.min(maxDurations[i] ?? Infinity, Math.max(b * factor, b + reach))));
+  const reach = segments.map((s) => periodAt(s.startSec) * 0.6);
+  const lo = base.map((b, i) => Math.min(b, Math.max(opts.minClipSec, Math.min(b / factor, b - reach[i]!))));
+  const hi = base.map((b, i) =>
+    Math.max(b, Math.min(maxDurations[i] ?? Infinity, Math.max(b * factor, b + reach[i]!))),
+  );
   // As pontas são o ajuste fino: se o trecho começa no meio de um compasso, a primeira
   // mídia pode durar metade (ou uma vez e meia) para as seguintes entrarem no tempo 1, e a
   // última compensa.
@@ -217,7 +222,7 @@ export function syncCutsToBeats(
   const cands: Candidate[] = [];
   let energySum = 0;
   let energyCount = 0;
-  const indexes = beatIndexes(beats, period);
+  const indexes = beatIndexes(beats, periodAt);
   beats.forEach((b, i) => {
     if (b.timeSec <= EPS || b.timeSec >= end - EPS) return;
     if (b.energy !== undefined) {
@@ -298,7 +303,7 @@ export function syncCutsToBeats(
       if (near < 0 || Math.abs(b.timeSec - t) < Math.abs(beats[near]!.timeSec - t)) near = i;
     });
     if (near < 0) return NaN;
-    const away = (t - beats[near]!.timeSec) / period;
+    const away = (t - beats[near]!.timeSec) / periodAt(t);
     return Math.abs(away - Math.round(away)) < 0.12 ? indexes[near]! + Math.round(away) : NaN;
   };
 

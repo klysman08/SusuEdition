@@ -5,7 +5,7 @@
  * nada é copiado. Ao reabrir, os arquivos são registrados de novo a partir do
  * caminho; miniaturas e análise da música vêm do cache.
  */
-import type { Selection } from "@/engine/audio";
+import { JOIN_MAX_SEC, JOIN_MIN_SEC, MUSIC_JOINS, type MusicJoin, type Selection } from "@/engine/audio";
 import type { ClipOverrides } from "@/engine/timeline";
 import type { AspectRatio, MediaKind } from "@/engine/types";
 
@@ -26,13 +26,29 @@ export interface ProjectMediaRef {
   modifiedMs?: number;
 }
 
-export interface ProjectMusicRef {
+export interface ProjectMusicClip {
   id: string;
   uri: string;
   name: string;
   size: number;
   selection: Selection | null;
+  /** Emenda com o áudio anterior (ausente = a padrão). */
+  join?: MusicJoin;
+}
+
+/**
+ * Música do projeto: o primeiro áudio e, em `more`, os que vêm depois dele. Versões que só
+ * conheciam uma música abrem o mesmo arquivo e tocam a primeira.
+ */
+export interface ProjectMusicRef extends ProjectMusicClip {
   snapToBeats: boolean;
+  more?: ProjectMusicClip[];
+}
+
+/** Todos os áudios da música, em ordem. */
+export function projectMusicClips(music: ProjectMusicRef): ProjectMusicClip[] {
+  const { snapToBeats: _snap, more = [], ...first } = music;
+  return [first, ...more];
 }
 
 /** Dados para listar o projeto sem abrir o arquivo inteiro. */
@@ -77,16 +93,30 @@ function parseSelection(v: unknown): Selection | null {
   return v.outSec > v.inSec && v.inSec >= 0 ? { inSec: v.inSec, outSec: v.outSec } : null;
 }
 
-function parseMusic(v: unknown): ProjectMusicRef | null {
+function parseJoin(v: unknown): MusicJoin | null {
+  if (!isRecord(v) || typeof v.durationSec !== "number" || !Number.isFinite(v.durationSec)) return null;
+  const kind = MUSIC_JOINS.find((k) => k === v.kind);
+  return kind ? { kind, durationSec: Math.min(JOIN_MAX_SEC, Math.max(JOIN_MIN_SEC, v.durationSec)) } : null;
+}
+
+function parseMusicClip(v: unknown): ProjectMusicClip | null {
   if (!isRecord(v) || typeof v.id !== "string" || typeof v.uri !== "string") return null;
+  const join = parseJoin(v.join);
   return {
     id: v.id,
     uri: v.uri,
     name: typeof v.name === "string" ? v.name : v.uri,
     size: typeof v.size === "number" ? v.size : 0,
     selection: parseSelection(v.selection),
-    snapToBeats: v.snapToBeats !== false,
+    ...(join ? { join } : {}),
   };
+}
+
+function parseMusic(v: unknown): ProjectMusicRef | null {
+  const first = parseMusicClip(v);
+  if (!first || !isRecord(v)) return null;
+  const more = Array.isArray(v.more) ? v.more.map(parseMusicClip).filter((c) => c !== null) : [];
+  return { ...first, snapToBeats: v.snapToBeats !== false, ...(more.length > 0 ? { more } : {}) };
 }
 
 /** Resumo válido ou `null` (entradas desconhecidas não aparecem na lista). */

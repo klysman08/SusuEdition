@@ -25,6 +25,7 @@ import { useProject } from "../hooks";
 import { MARKER_TOLERANCE_SEC } from "../project-store";
 import { videoMusicStore, videoProjectStore } from "../store";
 import { AUDIO_HEIGHT, timelineUi, ZOOM } from "../timeline-ui";
+import { MusicShortNotice } from "../components/MusicShortNotice";
 import { ClipToolbar } from "./ClipToolbar";
 import { LeftoverNotice } from "./LeftoverNotice";
 import { Timeline } from "./Timeline";
@@ -204,6 +205,7 @@ export function TimelineDock({
   onCrop,
   onAdjust,
   onOpenMusic,
+  musicOpen,
   onOpenText,
 }: {
   preview: PreviewController;
@@ -215,6 +217,8 @@ export function TimelineDock({
   onCrop: (mediaId: string) => void;
   onAdjust: (mediaId: string) => void;
   onOpenMusic: () => void;
+  /** A ferramenta "Música" ou "Ritmo" está aberta: o aviso de música curta aparece lá. */
+  musicOpen: boolean;
   onOpenText: (textId: string) => void;
 }) {
   const { t } = useTranslation();
@@ -321,6 +325,7 @@ export function TimelineDock({
       </div>
 
       {!empty && <LeftoverNotice timeline={timeline} />}
+      {!empty && !musicOpen && <MusicShortNotice timeline={timeline} />}
 
       {selectedId && !touch && (
         <ClipToolbar

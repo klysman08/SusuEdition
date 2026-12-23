@@ -9,13 +9,13 @@ import {
 } from "@/engine/timeline";
 import type { LibraryItem } from "@/features/media-library";
 import type { AudioAnalysis, Selection } from "@/engine/audio";
-import type { AudioPlan, RhythmBeat } from "@/engine/timeline";
+import type { AudioPlan, RhythmBeat, TempoSection } from "@/engine/timeline";
 import type { Beat } from "@/engine/types";
 
 const NO_BEATS: readonly RhythmBeat[] = [];
 
 /**
- * Batidas da música (tempo do arquivo) com energia, compassos e mudanças de seção.
+ * Batidas da música (tempo da música) com energia, compassos e mudanças de seção.
  * Marcadores manuais entram como as batidas mais fortes e valem mesmo sem batidas
  * detectadas.
  */
@@ -81,8 +81,9 @@ export function computeTimeline(
   settings: TimelineSettings,
   music: Selection | null,
   beats: readonly RhythmBeat[] = [],
+  tempo: readonly TempoSection[] = [],
 ): TimelineResult {
   const effective: TimelineSettings =
     settings.total.mode === "music" && !music ? { ...settings, total: { mode: "items" } } : settings;
-  return buildTimeline({ items: timelineItems(order, items, overrides), settings: effective, music, beats });
+  return buildTimeline({ items: timelineItems(order, items, overrides), settings: effective, music, beats, tempo });
 }

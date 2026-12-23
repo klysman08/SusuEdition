@@ -41,7 +41,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { useProject } from "../hooks";
-import { playSfx } from "../preview/sfx-player";
+import { playSfx } from "@/features/music/sfx-player";
 import { videoMusicStore, videoProjectStore } from "../store";
 import { MOTION_ICONS, sameKinds, TRANSITION_ICONS } from "./transition-ui";
 

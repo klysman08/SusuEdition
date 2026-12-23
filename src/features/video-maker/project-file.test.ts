@@ -5,6 +5,7 @@ import {
   parseSummary,
   PROJECT_VERSION,
   projectFingerprint,
+  projectMusicClips,
   remapOverrides,
   type VideoProjectFile,
 } from "./project-file";
@@ -83,6 +84,30 @@ describe("parseProjectFile", () => {
     const parsed = parseProjectFile(json)!;
     expect(parsed.media.map((m) => m.id)).toEqual(["aaa", "bbb"]);
     expect(parsed.music?.selection).toBeNull();
+  });
+
+  it("guarda a música com vários áudios, legível por versões que só conhecem um", () => {
+    const first = file().music!;
+    const second = { id: "nnn", uri: "/m/n.m4a", name: "n.m4a", size: 40, selection: { inSec: 0, outSec: 9 } };
+    const original = file({
+      music: { ...first, more: [{ ...second, join: { kind: "whoosh", durationSec: 2 } }] },
+    });
+    const parsed = parseProjectFile(JSON.stringify(original))!;
+    expect(parsed).toEqual(original);
+    expect(parsed.music).toMatchObject({ id: "mmm", selection: { inSec: 12, outSec: 42 } });
+    expect(projectMusicClips(parsed.music!).map((c) => c.id)).toEqual(["mmm", "nnn"]);
+  });
+
+  it("emenda desconhecida vira a padrão e durações absurdas são limitadas", () => {
+    const first = file().music!;
+    const base = { id: "n", uri: "n", name: "n", size: 1, selection: null };
+    const more = [
+      { ...base, join: { kind: "teleporte", durationSec: 2 } },
+      { ...base, join: { kind: "fade", durationSec: 900 } },
+      { id: 3 },
+    ];
+    const parsed = parseProjectFile(JSON.stringify({ ...file(), music: { ...first, more } }))!;
+    expect(parsed.music!.more).toEqual([base, { ...base, join: { kind: "fade", durationSec: 8 } }]);
   });
 
   it("recusa o que não é projeto ou vem de uma versão futura", () => {

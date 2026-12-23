@@ -198,18 +198,16 @@
   },
   "music": {
     "emptyTitle": "Escolha a música do vídeo",
-    "emptyDescription": "MP3, M4A, WAV, OGG ou FLAC. Depois você escolhe exatamente o trecho que quer usar.",
+    "emptyDescription": "MP3, M4A, AAC, WAV, OGG, FLAC e outros. Dá para juntar vários e escolher o trecho de cada um.",
     "choose": "Escolher música",
     "replace": "Trocar",
-    "remove": "Remover música",
+    "remove": "Tirar da música",
     "analyzing": "Analisando…",
     "analyzingHint": "Lendo a música e detectando as batidas…",
     "bpm": "{{bpm}} BPM",
-    "beats_one": "{{count}} batida",
-    "beats_other": "{{count}} batidas",
     "noBeats": "Sem batidas detectadas",
-    "error": "Não foi possível ler esta música",
-    "unsupported": "Escolha um arquivo de áudio (MP3, M4A, WAV, OGG ou FLAC).",
+    "error": "Não foi possível ler este áudio",
+    "unsupported": "Este arquivo não é um áudio que o app consegue ler.",
     "selectionTitle": "Trecho da música",
     "selectionHint": "Arraste as alças ou o trecho. As marcas na base são as batidas.",
     "selectionLength": "duração do trecho",
@@ -221,7 +219,49 @@
     "later": "{{label}}: 0,1 s depois",
     "quickLength": "Duração rápida",
     "full": "Inteira",
-    "snap": "Alinhar às batidas"
+    "snap": "Alinhar às batidas",
+    "add": "Adicionar áudio",
+    "duplicate": "Duplicar",
+    "moveUp": "Tocar antes",
+    "moveDown": "Tocar depois",
+    "trackTitle_one": "{{count}} áudio na faixa",
+    "trackTitle_other": "{{count}} áudios na faixa",
+    "trackTotal": "{{time}} no total",
+    "errorHint": "O arquivo não foi encontrado ou o formato não é aceito. Troque por outro para manter o lugar dele na faixa.",
+    "join": {
+      "label": "Transição entre os áudios",
+      "listen": "Ouvir",
+      "duration": "Duração",
+      "onBeat": "As músicas se encontram na batida.",
+      "kinds": {
+        "crossfade": "Cruzar",
+        "fade": "Baixar e subir",
+        "whoosh": "Virada",
+        "impact": "Impacto",
+        "cut": "Corte seco"
+      },
+      "short": {
+        "crossfade": "Cruzar",
+        "fade": "Baixar",
+        "whoosh": "Virada",
+        "impact": "Impacto",
+        "cut": "Corte"
+      },
+      "hints": {
+        "crossfade": "Um some enquanto o outro aparece.",
+        "fade": "O primeiro baixa até o silêncio e o segundo sobe.",
+        "whoosh": "Um whoosh cobre a troca.",
+        "impact": "Uma batida grave marca a entrada.",
+        "cut": "Troca de uma vez, sem efeito."
+      }
+    },
+    "short": {
+      "message": "A música acaba em {{music}} e o vídeo tem {{video}}.",
+      "action": "Completar",
+      "repeated_one": "Música repetida até o fim do vídeo",
+      "repeated_other": "Música repetida {{count}} vezes até o fim do vídeo",
+      "extended": "Mais da música em uso, até o fim do vídeo"
+    }
   },
   "format": {
     "aspectTitle": "Proporção",
@@ -260,7 +300,6 @@
     "warnDropped_one": "{{count}} mídia ficou de fora por falta de tempo.",
     "warnDropped_other": "{{count}} mídias ficaram de fora por falta de tempo.",
     "warnShort": "As mídias somam {{content}} — a música será cortada aí, com fade-out de 3 s.",
-    "warnMusicShort": "A música ({{music}}) acaba antes do vídeo.",
     "noMedia": "Adicione fotos ou vídeos em Mídias.",
     "totalTitle": "Duração total",
     "total": {
@@ -762,24 +801,26 @@
     "grain": "Grão de filme"
   },
   "audioExtract": {
-    "title": "Extrair áudio dos vídeos",
-    "description": "Use o som de um vídeo como a música do projeto ou salve-o num arquivo.",
+    "title": "Extrair áudio de um vídeo",
+    "description": "Ponha o som de um vídeo na música ou salve-o num arquivo.",
     "format": "Formato do arquivo",
     "formatHint": {
       "m4a": "M4A: arquivo pequeno. Quando o vídeo já tem áudio AAC, é uma cópia exata.",
       "wav": "WAV: sem compressão, arquivo maior."
     },
-    "empty": "Nenhum vídeo com som neste projeto.",
+    "empty": "Nenhum vídeo com som neste projeto. Você pode escolher outro abaixo.",
     "useAsMusic": "Usar como música",
-    "isMusic": "É a música do vídeo",
+    "isMusic": "Já está na música",
     "save": "Salvar {{format}}",
     "saving": "Extraindo… {{percent}}%",
     "saved": "Áudio salvo: {{name}}",
-    "usedAsMusic": "O áudio de {{name}} agora é a música do vídeo",
+    "usedAsMusic": "O áudio de {{name}} entrou na música",
     "noAudio": "Não foi possível ler o áudio deste vídeo.",
     "error": "Não foi possível extrair o áudio",
     "musicError": "Não foi possível usar este áudio como música",
-    "pickOther": "Usar o áudio de outro arquivo…"
+    "pickOther": "Escolher outro vídeo…",
+    "addToMusic": "Adicionar à música",
+    "showAll": "Mostrar os {{count}} vídeos"
   },
   "templates": {
     "title": "Templates",

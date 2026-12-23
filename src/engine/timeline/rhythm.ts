@@ -1,5 +1,5 @@
 import type { Beat } from "../types";
-import type { RhythmBeat } from "./types";
+import type { RhythmBeat, TempoSection } from "./types";
 
 export interface RhythmOptions {
   /** Picos 0..1 da waveform (cobrem o arquivo inteiro). */
@@ -40,12 +40,12 @@ export function barLength(beats: readonly Beat[]): number {
  * Posição de cada batida na contagem da música. Uma batida que falta (o rastreador pulou
  * ou um marcador tomou o lugar) conta mesmo assim; marcadores manuais não têm posição.
  */
-export function beatIndexes(beats: readonly RhythmBeat[], period: number): number[] {
+export function beatIndexes(beats: readonly RhythmBeat[], periodAt: (t: number) => number): number[] {
   let at = 0;
   let last: number | null = null;
   return beats.map((b) => {
     if (b.manual) return NaN;
-    if (last !== null) at += Math.max(1, Math.round((b.timeSec - last) / period));
+    if (last !== null) at += Math.max(1, Math.round((b.timeSec - last) / periodAt(b.timeSec)));
     last = b.timeSec;
     return at;
   });
@@ -57,6 +57,23 @@ export function medianInterval(beats: readonly Beat[]): number {
   for (let i = 1; i < beats.length; i++) gaps.push(beats[i]!.timeSec - beats[i - 1]!.timeSec);
   gaps.sort((a, b) => a - b);
   return Math.max(0.05, gaps[gaps.length >> 1]!);
+}
+
+/**
+ * Andamento em cada instante da timeline: o da seção em que ele cai ou, sem seções, sempre
+ * `fallback`. `offsetSec` é o ponto da música em que a timeline começa.
+ */
+export function tempoLookup(
+  sections: readonly TempoSection[] | undefined,
+  offsetSec: number,
+  fallback: number,
+): (t: number) => number {
+  if (!sections || sections.length === 0) return () => fallback;
+  return (t) => {
+    let period = sections[0]!.periodSec;
+    for (const s of sections) if (s.startSec <= t + offsetSec + 1e-3) period = s.periodSec;
+    return period;
+  };
 }
 
 function percentile(sorted: readonly number[], p: number): number {

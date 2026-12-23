@@ -12,6 +12,7 @@ import { useStore } from "zustand";
 import { usesBeats } from "@/engine/render/effects";
 import { isNeutralFilter, resolveFilter } from "@/engine/render/filters";
 import type { RhythmBeat, TimelineResult } from "@/engine/timeline";
+import type { DeckPart } from "@/features/music/music-deck";
 import { getMediaBackend, type MediaBackend } from "@/platform/media";
 
 import { exportStore } from "../export/export-controller";
@@ -82,7 +83,12 @@ export function usePreviewPlayer(
     return isNeutralFilter(resolved) ? null : resolved;
   }, [filterSettings]);
   const items = useStore(videoMediaStore, (s) => s.items);
-  const musicUrl = useStore(videoMusicStore, (s) => (s.status === "ready" ? (s.track?.url ?? null) : null));
+  const musicParts = useStore(videoMusicStore, (s) => s.parts);
+  const musicClips = useStore(videoMusicStore, (s) => s.clips);
+  const music = useMemo(() => {
+    const urls = new Map(musicClips.map((c) => [c.clipId, c.track.url]));
+    return musicParts.map((p): DeckPart => ({ ...p, url: urls.get(p.clipId) ?? "" }));
+  }, [musicParts, musicClips]);
   const fileBeats = useRhythm();
   const detected = useStore(videoMusicStore, (s) => (s.status === "ready" ? s.analysis?.beats : undefined));
   const onBeat = usesBeats(effects);
@@ -162,7 +168,7 @@ export function usePreviewPlayer(
       durationSec: timeline.durationSec,
       audio: timeline.audio,
       media,
-      musicUrl,
+      music,
       fit,
       background,
       filter,
@@ -171,7 +177,7 @@ export function usePreviewPlayer(
       mix,
       texts,
     });
-  }, [player, timeline, media, musicUrl, fit, background, filter, effects, pulseBeats, mix, texts]);
+  }, [player, timeline, media, music, fit, background, filter, effects, pulseBeats, mix, texts]);
 
   const loop = useStore(timelineUi, (s) => s.loop);
   useEffect(() => player?.setLoop(loop), [player, loop]);

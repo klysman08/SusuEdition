@@ -1,80 +1,90 @@
-import { Activity, AudioLines, Minus, Music2, Pause, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { useCallback, useEffect } from "react";
+import { Activity, AudioLines, ChevronDown, Loader2, Music2, Plus, TriangleAlert } from "lucide-react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useStore } from "zustand";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { setEdge, withLength, type Selection } from "@/engine/audio";
 import { formatTime } from "@/lib/format";
-import { getMediaBackend, releaseMedia } from "@/platform/media";
+import { cn } from "@/lib/utils";
+import { getMediaBackend } from "@/platform/media";
 
 import { installMusicDevHooks } from "../dev-hooks";
-import { loadMusic } from "../load-music";
-import type { MusicStore } from "../store";
-import { useSelectionPreview } from "../use-selection-preview";
-import { Waveform } from "./Waveform";
+import { loadMusic, removeMusicClip, type MusicPlacement } from "../load-music";
+import { isReady, type MusicClip, type MusicStore } from "../store";
+import { useJoinPreview } from "../use-join-preview";
+import { ClipActions, ClipEditor } from "./ClipEditor";
+import { JoinRow } from "./JoinRow";
 
-const LENGTHS = [15, 30, 60] as const;
-
-function Nudge({ label, value, onStep }: { label: string; value: number; onStep: (delta: number) => void }) {
+/** Resumo de um áudio na lista: duração do trecho e BPM (ou o que está acontecendo com ele). */
+function ClipMeta({ clip }: { clip: MusicClip }) {
   const { t } = useTranslation();
+  if (clip.status === "loading") return <span>{t("music.analyzing")}</span>;
+  if (!isReady(clip)) return <span className="text-destructive">{t("music.error")}</span>;
+  const { selection, analysis } = clip;
   return (
-    <div className="flex items-center gap-1">
-      <span className="w-12 text-xs text-muted-foreground">{label}</span>
-      <Button variant="outline" size="icon-xs" aria-label={t("music.earlier", { label })} onClick={() => onStep(-0.1)}>
-        <Minus />
-      </Button>
-      <span className="w-14 text-center text-sm font-medium tabular-nums">{formatTime(value)}</span>
-      <Button variant="outline" size="icon-xs" aria-label={t("music.later", { label })} onClick={() => onStep(0.1)}>
-        <Plus />
-      </Button>
-    </div>
+    <>
+      <span className="tabular-nums">
+        {formatTime(selection.inSec, false)}–{formatTime(selection.outSec, false)}
+      </span>
+      {analysis.bpm !== null ? (
+        <Badge variant="secondary" className="gap-1">
+          <Activity className="size-3" aria-hidden />
+          {t("music.bpm", { bpm: Math.round(analysis.bpm) })}
+        </Badge>
+      ) : (
+        <span>{t("music.noBeats")}</span>
+      )}
+    </>
   );
 }
 
-/** Passo "Música": escolher a faixa e recortar o trecho antes de usá-la no vídeo. */
+/**
+ * Passo "Música": a faixa do vídeo, com um ou mais áudios em sequência. Cada um tem o
+ * próprio trecho; entre eles, uma transição. Tocar num áudio abre o recorte dele.
+ */
 export function MusicPanel({ store }: { store: MusicStore }) {
   const { t } = useTranslation();
-  const track = useStore(store, (s) => s.track);
-  const status = useStore(store, (s) => s.status);
-  const error = useStore(store, (s) => s.error);
-  const analysis = useStore(store, (s) => s.analysis);
+  const clips = useStore(store, (s) => s.clips);
   const selection = useStore(store, (s) => s.selection);
   const snap = useStore(store, (s) => s.snapToBeats);
-  const preview = useSelectionPreview(status === "ready" ? track?.url : undefined, selection);
+  const busy = useStore(store, (s) => s.clips.some((c) => c.status === "loading"));
+  const [picked, setPicked] = useState<string | null>(null);
+  const [openJoin, setOpenJoin] = useState<string | null>(null);
+  const join = useJoinPreview(store);
 
   useEffect(() => installMusicDevHooks(store), [store]);
 
-  const pick = useCallback(async () => {
-    const backend = await getMediaBackend();
-    const picked = await backend.pickAudio();
-    preview.stop();
-    const result = await loadMusic(store, backend, picked);
-    if (result === "unsupported") toast.warning(t("music.unsupported"));
-    else if (result === "error") toast.error(t("music.error"), { description: store.getState().error });
-  }, [store, t, preview]);
+  const pick = useCallback(
+    async (placement: MusicPlacement) => {
+      const backend = await getMediaBackend();
+      const files = await backend.pickAudio({ multiple: placement === "append" });
+      if (files.length === 0) return;
+      join.stop();
+      const known = new Set(store.getState().clips.map((c) => c.clipId));
+      const loading = loadMusic(store, backend, files, placement);
+      // Um áudio novo já abre para escolher o trecho; vários ficam fechados, na ordem.
+      const unsubscribe = store.subscribe((s) => {
+        const added = s.clips.filter((c) => !known.has(c.clipId));
+        if (added.length === 0) return;
+        unsubscribe();
+        setPicked(added.length === 1 ? added[0]!.clipId : null);
+      });
+      const result = await loading.finally(unsubscribe);
+      if (result === "unsupported") toast.warning(t("music.unsupported"));
+      else if (result === "error") toast.error(t("music.error"), { description: store.getState().error });
+    },
+    [store, t, join],
+  );
 
-  const remove = useCallback(async () => {
-    preview.stop();
-    const id = store.getState().track?.id;
-    store.getState().clear();
-    if (id) await releaseMedia([id]);
-  }, [store, preview]);
-
-  const update = (sel: Selection) => store.getState().setSelection(sel);
-
-  if (!track) {
+  if (clips.length === 0) {
     return (
       <button
         type="button"
-        onClick={() => void pick()}
-        className="group flex w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-4 py-8 text-center transition-colors outline-none hover:border-primary/50 hover:bg-primary/[0.03] focus-visible:ring-2 focus-visible:ring-ring sm:gap-4 sm:px-6 sm:py-16 md:py-24"
+        onClick={() => void pick("append")}
+        className="group flex w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-4 py-8 text-center transition-colors outline-none hover:border-primary/50 hover:bg-primary/[0.03] focus-visible:ring-2 focus-visible:ring-ring sm:gap-4 sm:px-6 sm:py-14"
       >
         <span className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary transition-transform group-hover:scale-105 sm:size-14 sm:rounded-2xl">
           <Music2 className="size-5 sm:size-7" aria-hidden />
@@ -95,142 +105,124 @@ export function MusicPanel({ store }: { store: MusicStore }) {
     );
   }
 
-  const duration = analysis?.durationSec ?? 0;
-  const beats = analysis?.beats ?? [];
-  const selLength = selection ? selection.outSec - selection.inSec : 0;
-  const activeLength = selection
-    ? selLength >= duration - 0.05
-      ? "full"
-      : (LENGTHS.find((l) => Math.abs(selLength - l) < 0.3)?.toString() ?? "")
-    : "";
+  const many = clips.length > 1;
+  // Um só fica sempre aberto: o recorte é o motivo de estar aqui.
+  const openId = many ? picked : clips[0]!.clipId;
+  const hasBeats = (c: MusicClip | undefined) => !!c && isReady(c) && c.analysis.beats.length > 1;
 
   return (
-    <div className="space-y-3 sm:space-y-4">
-      <div className="flex items-center gap-3 rounded-xl border bg-card p-3 sm:p-4">
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-rose-500 to-violet-500 text-white">
-          <AudioLines className="size-5" aria-hidden />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-medium">{track.name}</p>
-          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            {status === "loading" ? (
-              <span>{t("music.analyzing")}</span>
-            ) : analysis ? (
-              <>
-                <span className="tabular-nums">{formatTime(duration, false)}</span>
-                {analysis.bpm !== null ? (
-                  <Badge variant="secondary" className="gap-1">
-                    <Activity className="size-3" aria-hidden />
-                    {t("music.bpm", { bpm: Math.round(analysis.bpm) })}
-                  </Badge>
+    <div className="space-y-3">
+      {many && (
+        <div className="flex items-baseline justify-between gap-3 px-1">
+          <h3 className="text-sm font-medium">{t("music.trackTitle", { count: clips.length })}</h3>
+          {selection && (
+            <p className="text-sm text-muted-foreground tabular-nums">
+              {t("music.trackTotal", { time: formatTime(selection.outSec - selection.inSec, false) })}
+            </p>
+          )}
+        </div>
+      )}
+
+      <ol className="list-none">
+        {clips.map((clip, i) => {
+          const open = clip.clipId === openId;
+          const panelId = `music-clip-${clip.clipId}`;
+          const summary = (
+            <>
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-rose-500 to-violet-500 text-white sm:size-11">
+                {clip.status === "loading" ? (
+                  <Loader2 className="size-5 animate-spin" aria-hidden />
+                ) : clip.status === "error" ? (
+                  <TriangleAlert className="size-5" aria-hidden />
+                ) : many ? (
+                  <span className="text-base font-semibold tabular-nums">{i + 1}</span>
                 ) : (
-                  <span>{t("music.noBeats")}</span>
+                  <AudioLines className="size-5" aria-hidden />
                 )}
-                {beats.length > 0 && <span>{t("music.beats", { count: beats.length })}</span>}
-              </>
-            ) : null}
-          </div>
-        </div>
-        <Button variant="outline" size="sm" onClick={() => void pick()}>
-          <RefreshCw />
-          <span className="hidden sm:inline">{t("music.replace")}</span>
-        </Button>
-        <Button variant="ghost" size="icon-sm" aria-label={t("music.remove")} onClick={() => void remove()}>
-          <Trash2 />
-        </Button>
-      </div>
+              </span>
+              <span className="min-w-0 flex-1 text-left">
+                <span className="block truncate font-medium">{clip.track.name}</span>
+                <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                  <ClipMeta clip={clip} />
+                </span>
+              </span>
+            </>
+          );
+          return (
+            <Fragment key={clip.clipId}>
+              {i > 0 && (
+                <li>
+                  <JoinRow
+                    join={clip.join}
+                    onBeat={snap && hasBeats(clips[i - 1]) && hasBeats(clip)}
+                    open={openJoin === clip.clipId}
+                    playing={join.playing === clip.clipId}
+                    onToggle={() => setOpenJoin((id) => (id === clip.clipId ? null : clip.clipId))}
+                    onListen={() => join.toggle(clip.clipId)}
+                    onChange={(patch) => store.getState().setJoin(clip.clipId, patch)}
+                  />
+                </li>
+              )}
+              <li className="rounded-xl border bg-card">
+                {many ? (
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    aria-controls={panelId}
+                    onClick={() => setPicked(open ? null : clip.clipId)}
+                    className="flex w-full items-center gap-3 rounded-xl p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-4"
+                  >
+                    {summary}
+                    <ChevronDown
+                      className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}
+                      aria-hidden
+                    />
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-3 p-3 sm:p-4">{summary}</div>
+                )}
 
-      {status === "loading" && (
-        <div className="space-y-2">
-          <Skeleton className="h-28 w-full rounded-lg sm:h-36" />
-          <p className="text-center text-xs text-muted-foreground">{t("music.analyzingHint")}</p>
-        </div>
-      )}
+                {open && (
+                  <div id={panelId} className="space-y-4 border-t p-3 sm:p-4">
+                    {isReady(clip) ? (
+                      <ClipEditor store={store} clip={clip} snap={snap} stopWhen={join.playing !== null} />
+                    ) : clip.status === "loading" ? (
+                      <div className="space-y-2">
+                        <Skeleton className="h-28 w-full rounded-lg sm:h-36" />
+                        <p className="text-center text-xs text-muted-foreground">{t("music.analyzingHint")}</p>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">{t("music.errorHint")}</p>
+                    )}
+                    <ClipActions
+                      canMoveUp={i > 0}
+                      canMoveDown={i < clips.length - 1}
+                      onMove={(delta) => store.getState().moveClip(clip.clipId, delta)}
+                      onDuplicate={
+                        isReady(clip)
+                          ? () => {
+                              const id = store.getState().duplicateClip(clip.clipId);
+                              // Fecha o original: a cópia e a emenda ficam à vista.
+                              setPicked(null);
+                              setOpenJoin(id);
+                            }
+                          : undefined
+                      }
+                      onReplace={() => void pick({ replace: clip.clipId })}
+                      onRemove={() => removeMusicClip(store, clip.clipId)}
+                    />
+                  </div>
+                )}
+              </li>
+            </Fragment>
+          );
+        })}
+      </ol>
 
-      {status === "error" && (
-        <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm">
-          <p className="font-medium text-destructive">{t("music.error")}</p>
-          {error && <p className="mt-1 text-muted-foreground">{error}</p>}
-        </div>
-      )}
-
-      {status === "ready" && analysis && selection && (
-        <div className="space-y-4 rounded-xl border bg-card p-3 sm:p-5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{t("music.selectionTitle")}</p>
-              <p className="text-xs text-muted-foreground">{t("music.selectionHint")}</p>
-            </div>
-            <div className="shrink-0 text-right">
-              <p className="text-2xl font-semibold tracking-tight tabular-nums">{formatTime(selLength)}</p>
-              <p className="text-xs text-muted-foreground">{t("music.selectionLength")}</p>
-            </div>
-          </div>
-
-          <Waveform
-            peaks={analysis.peaks}
-            durationSec={duration}
-            beats={beats}
-            selection={selection}
-            position={preview.position}
-            snap={snap && beats.length > 0}
-            onChange={update}
-            onSeek={preview.seek}
-          />
-
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <Button onClick={preview.toggle} className="min-w-32">
-              {preview.playing ? <Pause /> : <Play />}
-              {preview.playing ? t("music.pause") : t("music.playSelection")}
-            </Button>
-            <Nudge
-              label={t("music.start")}
-              value={selection.inSec}
-              onStep={(d) => update(setEdge(selection, "in", selection.inSec + d, duration))}
-            />
-            <Nudge
-              label={t("music.end")}
-              value={selection.outSec}
-              onStep={(d) => update(setEdge(selection, "out", selection.outSec + d, duration))}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              size="sm"
-              value={activeLength}
-              onValueChange={(v) => {
-                if (!v) return;
-                update(withLength(selection, v === "full" ? null : Number(v), duration, beats, snap));
-              }}
-              aria-label={t("music.quickLength")}
-            >
-              {LENGTHS.map((l) => (
-                <ToggleGroupItem key={l} value={String(l)} disabled={l >= duration} className="px-3 tabular-nums">
-                  {l}s
-                </ToggleGroupItem>
-              ))}
-              <ToggleGroupItem value="full" className="px-3">
-                {t("music.full")}
-              </ToggleGroupItem>
-            </ToggleGroup>
-
-            <div className="flex items-center gap-2">
-              <Switch
-                id="snap-beats"
-                checked={snap && beats.length > 0}
-                disabled={beats.length === 0}
-                onCheckedChange={(v) => store.getState().setSnapToBeats(v)}
-              />
-              <Label htmlFor="snap-beats" className="text-sm">
-                {t("music.snap")}
-              </Label>
-            </div>
-          </div>
-        </div>
-      )}
+      <Button variant="outline" className="h-10 w-full" disabled={busy} onClick={() => void pick("append")}>
+        <Plus />
+        {t("music.add")}
+      </Button>
     </div>
   );
 }

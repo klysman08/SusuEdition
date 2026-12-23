@@ -96,6 +96,13 @@ export interface MusicSelection {
   outSec: number;
 }
 
+/** Andamento da música a partir de `startSec` (tempo da música). */
+export interface TempoSection {
+  startSec: number;
+  /** Segundos por batida. */
+  periodSec: number;
+}
+
 export interface TimelineSettings {
   photoDurationSec: number;
   videoDurationSec: number;
@@ -220,4 +227,6 @@ export interface BuildTimelineInput {
    * Passe o resultado de `analyzeRhythm` para cortes guiados por energia e compassos.
    */
   beats?: readonly RhythmBeat[];
+  /** Músicas emendadas com andamentos diferentes: o de cada uma. Ausente = um só. */
+  tempo?: readonly TempoSection[];
 }

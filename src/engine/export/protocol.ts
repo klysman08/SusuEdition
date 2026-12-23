@@ -1,4 +1,5 @@
 import type { AudioMix } from "../audio/mix";
+import type { MusicPart } from "../audio/playlist";
 import type { ProbeSource } from "../decode/probe-protocol";
 import type { VideoEffects } from "../render/effects";
 import type { FilterAdjust } from "../render/filters";
@@ -15,12 +16,18 @@ export interface ExportMedia {
   durationSec?: number;
 }
 
+export interface MusicSource {
+  part: MusicPart;
+  source: ProbeSource;
+}
+
 export interface ExportJob {
   segments: TimelineSegment[];
   durationSec: number;
   audio: AudioPlan | null;
   media: Record<string, ExportMedia>;
-  music: ProbeSource | null;
+  /** Áudios da faixa de música, em ordem, cada um com o seu arquivo. */
+  music: MusicSource[];
   fit: FitMode;
   background: FitBackground;
   /** Filtro global já resolvido (`resolveFilter`); `null` = sem filtro. */

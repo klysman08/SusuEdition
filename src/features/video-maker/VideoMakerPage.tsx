@@ -21,7 +21,6 @@ import { EditorPanel, EditorToolbar, EditorTopBar } from "@/components/common/Ed
 import { Button } from "@/components/ui/button";
 import { hasEffects } from "@/engine/render/effects";
 import { MediaLibrary } from "@/features/media-library";
-import { MusicPanel } from "@/features/music";
 import { isTemplateId } from "@/features/templates/catalog";
 import { formatTime } from "@/lib/format";
 import { isWideScreen, useCoarsePointer } from "@/lib/screen";
@@ -34,6 +33,7 @@ import { CropDialog } from "./components/CropDialog";
 import { FiltersPanel } from "./components/FiltersPanel";
 import { FormatPanel } from "./components/FormatPanel";
 import { ItemSheet } from "./components/ItemSheet";
+import { MusicTool } from "./components/MusicTool";
 import { TemplateBanner } from "./components/TemplateBanner";
 import { TextPanel } from "./components/TextPanel";
 import { TimingPanel } from "./components/TimingPanel";
@@ -277,7 +277,7 @@ function Editor() {
 
   const panels: Record<ToolId, ReactNode> = {
     media: <MediaLibrary store={videoMediaStore} onOpenItem={openSettings} embedded />,
-    music: <MusicPanel store={videoMusicStore} />,
+    music: <MusicTool timeline={timeline} />,
     text: (
       <TextPanel
         durationSec={timeline.durationSec}
@@ -396,6 +396,7 @@ function Editor() {
               setFocus(false);
               setTool("music");
             }}
+            musicOpen={!focus && (tool === "music" || tool === "timing")}
             onOpenText={openText}
           />
         </div>

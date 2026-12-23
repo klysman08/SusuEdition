@@ -52,8 +52,13 @@ export class SfxPlayer {
   private gain: GainNode | null = null;
 
   /** Novos cortes (o projeto mudou): recalcula os sons a partir de `t`. */
-  setSegments(segments: readonly { startSec: number; sfx?: SfxKind }[], t: number): void {
-    this.events = sfxEvents(segments);
+  setSegments(
+    segments: readonly { startSec: number; sfx?: SfxKind }[],
+    t: number,
+    /** Sons das emendas da música. */
+    cues: readonly SfxEvent[] = [],
+  ): void {
+    this.events = [...sfxEvents(segments), ...cues].sort((a, b) => a.startSec - b.startSec);
     this.rewind(t);
   }
 
