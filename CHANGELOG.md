@@ -4,6 +4,25 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ## [Unreleased]
 
+## [0.9.10] — 2026-12-23 · Música
+
+### Added
+- **Vários áudios na música.** "Adicionar áudio" junta quantos forem precisos, um depois do outro, cada um com o próprio trecho. Dá para escolher vários de uma vez, duplicar, trocar, mudar a ordem e desfazer.
+- **Transições entre os áudios**: cruzar, baixar e subir, virada (whoosh), impacto ou corte seco, com duração ajustável e um botão para ouvir só a emenda. Com "Alinhar às batidas" ligado, as músicas se encontram na batida.
+- **Aviso quando a música acaba antes do vídeo**, com o botão "Completar", que usa mais da música ou a repete até o fim.
+- **Android: ícone próprio** do app, com versão para os ícones com tema do Android 13+.
+
+### Changed
+- **"Extrair áudio de um vídeo"** saiu de Áudio e foi para a aba **Música**. O som extraído entra na faixa junto com os outros áudios.
+- **Cortes na batida** seguem o andamento de cada música da faixa.
+- **Marcadores** acompanham o áudio em que foram postos quando ele muda de lugar ou de trecho.
+
+### Fixed
+- **Android: M4A, AAC e muitos MP3 não podiam ser escolhidos** como música. O seletor agora mostra todos os arquivos de áudio.
+- **Android: o nome da música** aparecia como um código (`audio:1234`) em vez do nome do arquivo.
+- **Android: a música sumia do projeto** depois de fechar o app, porque o acesso ao arquivo só valia enquanto ele estava aberto. Vale para músicas escolhidas a partir desta versão; nos projetos antigos, use "Trocar" para escolher a música de novo.
+- **Android: avisos no topo da tela** ficavam por baixo do relógio.
+
 ## [0.9.9] — 2026-12-23 · Ritmo e Android
 
 ### Added
