@@ -17,7 +17,8 @@ use crate::services::export::{ExportRegistry, sanitize_file_name, unique_path};
 pub struct ExportInfo {
     /// Espaço livre onde o temporário é escrito.
     pub free_bytes: Option<u64>,
-    /// Pasta padrão de destino (desktop). `None` no celular: o usuário escolhe ao salvar.
+    /// Pasta padrão de destino; no Android 10+, a pasta da galeria. `None`: o usuário
+    /// escolhe ao salvar.
     pub default_dir: Option<String>,
 }
 
@@ -35,6 +36,69 @@ fn default_dir<R: Runtime>(app: &AppHandle<R>, kind: Option<&str>) -> Option<std
     base.ok().map(|d| d.join("SusuEdition"))
 }
 
+/// Pasta na galeria do Android (mesma escolha de `DevicePlugin.kt`).
+fn gallery_dir(kind: Option<&str>) -> Option<String> {
+    #[cfg(target_os = "android")]
+    {
+        let base = match kind {
+            Some("image") => "Pictures",
+            Some("audio") => "Music",
+            _ => "Movies",
+        };
+        crate::services::device::has_gallery().then(|| format!("{base}/SusuEdition"))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = kind;
+        None
+    }
+}
+
+/// Copia o arquivo pronto para a galeria do Android e devolve a URI dele.
+#[cfg(target_os = "android")]
+async fn save_to_gallery<R: Runtime>(
+    app: &AppHandle<R>,
+    id: &str,
+    file_name: &str,
+    kind: Option<&str>,
+) -> AppResult<String> {
+    let registry = app.state::<ExportRegistry>();
+    let file_name = sanitize_file_name(file_name);
+    let payload = serde_json::json!({
+        "path": registry.temp_path(id)?.to_string_lossy(),
+        "mime": mime_of(&file_name),
+        "fileName": file_name,
+        "kind": kind.unwrap_or("video"),
+    });
+    let reply = crate::services::device::call(app, "saveToGallery", payload).await?;
+    let uri = reply
+        .as_ref()
+        .and_then(|r| r.get("uri"))
+        .and_then(|u| u.as_str())
+        .ok_or_else(|| AppError::Unsupported("a galeria não devolveu o arquivo".into()))?
+        .to_string();
+    registry.forget(id);
+    Ok(uri)
+}
+
+/// Tipo do arquivo pela extensão (`sanitize_file_name` garante uma conhecida).
+#[cfg(any(target_os = "android", test))]
+fn mime_of(file_name: &str) -> &'static str {
+    match file_name
+        .rsplit('.')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "m4a" => "audio/mp4",
+        "wav" => "audio/wav",
+        _ => "video/mp4",
+    }
+}
+
 #[tauri::command]
 pub fn export_info<R: Runtime>(
     app: AppHandle<R>,
@@ -43,7 +107,8 @@ pub fn export_info<R: Runtime>(
 ) -> ExportInfo {
     ExportInfo {
         free_bytes: fs4::available_space(registry.temp_dir()).ok(),
-        default_dir: default_dir(&app, kind.as_deref()).map(|d| d.to_string_lossy().into_owned()),
+        default_dir: gallery_dir(kind.as_deref())
+            .or_else(|| default_dir(&app, kind.as_deref()).map(|d| d.to_string_lossy().into())),
     }
 }
 
@@ -86,7 +151,8 @@ pub fn export_finish(registry: State<'_, ExportRegistry>, id: String) -> AppResu
     })
 }
 
-/// Salva no destino: `None` = pasta padrão (Vídeos ou Imagens/SusuEdition), caminho local ou URI `content://`.
+/// Salva no destino: `None` = pasta padrão (Vídeos ou Imagens/SusuEdition; galeria no Android),
+/// caminho local ou URI `content://`.
 /// Retorna o caminho/URI final.
 #[tauri::command]
 pub async fn export_save<R: Runtime>(
@@ -96,6 +162,10 @@ pub async fn export_save<R: Runtime>(
     destination: Option<String>,
     kind: Option<String>,
 ) -> AppResult<String> {
+    #[cfg(target_os = "android")]
+    if destination.is_none() {
+        return save_to_gallery(&app, &id, &file_name, kind.as_deref()).await;
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let registry = app.state::<ExportRegistry>();
         match destination {
@@ -250,5 +320,19 @@ mod android {
             }
             e.to_string()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mime_follows_the_sanitized_extension() {
+        assert_eq!(mime_of(&sanitize_file_name("férias")), "video/mp4");
+        assert_eq!(mime_of("colagem.JPG"), "image/jpeg");
+        assert_eq!(mime_of("colagem.png"), "image/png");
+        assert_eq!(mime_of("trilha.m4a"), "audio/mp4");
+        assert_eq!(mime_of("trilha.wav"), "audio/wav");
     }
 }

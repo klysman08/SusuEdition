@@ -684,8 +684,7 @@
       "encoding": "Encoding the image…",
       "doneTitle": "Collage ready!",
       "open": "Open image",
-      "summaryTitle": "Summary",
-      "download": "Browser downloads"
+      "summaryTitle": "Summary"
     },
     "freeHint": "Drag to move · pinch or the corner handle rotates and resizes",
     "canvasLabelFree": "Free-style collage. Drag the photos; arrow keys move, + and − resize, [ and ] rotate.",

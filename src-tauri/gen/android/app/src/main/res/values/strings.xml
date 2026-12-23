@@ -1,4 +1,6 @@
 <resources>
     <string name="app_name">"SusuEdition"</string>
     <string name="main_activity_title">"SusuEdition"</string>
+    <string name="channel_export">Exportação em andamento</string>
+    <string name="channel_export_result">Vídeo pronto</string>
 </resources>

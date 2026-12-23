@@ -29,12 +29,19 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(services::device::init())
         .manage(services::registry::MediaRegistry::default())
         .register_asynchronous_uri_scheme_protocol(protocol::SCHEME, protocol::handle)
         .invoke_handler(tauri::generate_handler![
             commands::app::app_info,
             commands::audio::audio_analyze,
             commands::audio::audio_analyze_pcm,
+            commands::device::device_haptic,
+            commands::device::device_appearance,
+            commands::device::device_share,
+            commands::device::device_task_start,
+            commands::device::device_task_progress,
+            commands::device::device_task_end,
             commands::export::export_info,
             commands::export::export_begin,
             commands::export::export_write,

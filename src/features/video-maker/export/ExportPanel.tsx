@@ -1,8 +1,10 @@
-import { AlertTriangle, CheckCircle2, Download, FolderOpen, Loader2, Play, RotateCcw, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Loader2, RotateCcw, XCircle } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 
+import { useDestinationLabel, useExportTarget } from "@/components/common/export-target";
+import { SavedFile } from "@/components/common/SavedFile";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -13,8 +15,8 @@ import { estimateBytes, resolveExport } from "@/engine/export";
 import type { TimelineResult } from "@/engine/timeline";
 import type { FrameRate, QualityPreset } from "@/engine/types";
 import { formatBytes, formatDuration } from "@/lib/format";
-import { getExportPlatform, type ExportTargetInfo, openExported } from "@/platform/export";
 
+import { PanelAction } from "@/components/common/PanelAction";
 import { Section } from "@/components/common/Section";
 import { useProject } from "../hooks";
 import { videoProjectStore } from "../store";
@@ -38,14 +40,9 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 function ExportDialog({ timeline }: { timeline: TimelineResult }) {
   const { t, i18n } = useTranslation();
   const s = useStore(exportStore);
-  const [caps, setCaps] = useState({ reveal: false, open: false });
+  const info = useExportTarget("video");
   const [now, setNow] = useState(() => performance.now());
 
-  useEffect(() => {
-    void getExportPlatform()
-      .then((p) => p.info())
-      .then((i) => setCaps({ reveal: i.canReveal, open: i.canOpen }));
-  }, []);
   useEffect(() => {
     if (s.status !== "running") return;
     const id = setInterval(() => setNow(performance.now()), 500);
@@ -76,7 +73,7 @@ function ExportDialog({ timeline }: { timeline: TimelineResult }) {
                 <Loader2 className="size-5 animate-spin text-primary" aria-hidden />
                 {s.status === "saving" ? t("export.saving") : t("export.running")}
               </DialogTitle>
-              <DialogDescription>{t("export.keepOpen")}</DialogDescription>
+              <DialogDescription>{t(info?.gallery ? "export.canLeave" : "export.keepOpen")}</DialogDescription>
             </DialogHeader>
             <div className="space-y-3">
               <div className="flex items-end justify-between">
@@ -116,37 +113,20 @@ function ExportDialog({ timeline }: { timeline: TimelineResult }) {
                 {t("export.doneDescription", { size: formatBytes(s.bytes, i18n.language), time: formatDuration(took) })}
               </DialogDescription>
             </DialogHeader>
-            <p
-              className="truncate rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground"
-              title={s.location ?? ""}
-            >
-              {s.location}
-            </p>
+            {s.location && (
+              <SavedFile
+                kind="video"
+                location={s.location}
+                label={s.label}
+                fileName={s.fileName}
+                openLabel={t("export.open")}
+              />
+            )}
             {s.fallback && s.used && (
               <p className="text-xs text-amber-600 dark:text-amber-400">
                 {t("export.fallback", { width: s.used.size.width, height: s.used.size.height })}
               </p>
             )}
-            <div className="grid gap-2 sm:grid-cols-2">
-              {caps.open && (
-                <Button
-                  onClick={() => s.location && void openExported(s.location)}
-                  className={caps.reveal ? "" : "sm:col-span-2"}
-                >
-                  <Play />
-                  {t("export.open")}
-                </Button>
-              )}
-              {caps.reveal && (
-                <Button
-                  variant="outline"
-                  onClick={() => s.location && void getExportPlatform().then((p) => p.reveal(s.location!))}
-                >
-                  <FolderOpen />
-                  {t("export.reveal")}
-                </Button>
-              )}
-            </div>
           </>
         )}
 
@@ -189,19 +169,14 @@ export function ExportPanel({ timeline }: { timeline: TimelineResult }) {
   const fps = useProject((s) => s.exportFps);
   const askDestination = useProject((s) => s.askDestination);
   const status = useStore(exportStore, (s) => s.status);
-  const [info, setInfo] = useState<ExportTargetInfo | null>(null);
+  const info = useExportTarget("video", status);
+  const destination = useDestinationLabel(info, askDestination);
   const { setExport } = videoProjectStore.getState();
-
-  useEffect(() => {
-    void getExportPlatform()
-      .then((p) => p.info())
-      .then(setInfo);
-  }, [status]);
 
   const resolved = resolveExport({ aspect, quality, fps });
   const withAudio = !!timeline.audio || timeline.segments.some((s) => s.keepAudio);
   const estimate = estimateBytes(timeline.durationSec, resolved.videoBitrate, withAudio);
-  const lowSpace = info?.freeBytes != null && info.freeBytes < estimate * 1.2;
+  const lowSpace = info?.freeBytes != null && info.freeBytes < estimate * info.spaceFactor;
   const empty = timeline.segments.length === 0;
 
   return (
@@ -248,9 +223,7 @@ export function ExportPanel({ timeline }: { timeline: TimelineResult }) {
           </Row>
           <Row label={t("export.duration")}>{formatDuration(timeline.durationSec)}</Row>
           <Row label={t("export.estimatedSize")}>~{formatBytes(estimate, i18n.language)}</Row>
-          <Row label={t("export.destination")}>
-            {info?.mustPickDestination || askDestination ? t("export.destinationPick") : (info?.defaultDir ?? "…")}
-          </Row>
+          <Row label={t("export.destination")}>{destination}</Row>
         </div>
         {info && !info.mustPickDestination && (
           <div className="mt-3 flex items-center justify-between gap-3 border-t pt-3">
@@ -268,22 +241,25 @@ export function ExportPanel({ timeline }: { timeline: TimelineResult }) {
           <p className="mt-3 flex gap-1.5 text-xs text-destructive">
             <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
             {t("export.lowSpace", {
-              needed: formatBytes(estimate, i18n.language),
+              needed: formatBytes(estimate * info.spaceFactor, i18n.language),
               free: formatBytes(info.freeBytes, i18n.language),
             })}
           </p>
         )}
         {empty && <p className="mt-3 text-xs text-muted-foreground">{t("export.noMedia")}</p>}
+      </Section>
+
+      <PanelAction>
         <Button
           size="lg"
-          className="mt-4 w-full"
+          className="w-full"
           disabled={empty || lowSpace || status === "running" || status === "saving"}
           onClick={() => void runVideoExport(timeline)}
         >
           <Download />
           {t("export.start")}
         </Button>
-      </Section>
+      </PanelAction>
 
       <ExportDialog timeline={timeline} />
     </div>

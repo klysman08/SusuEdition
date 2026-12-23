@@ -1,0 +1,4 @@
+<resources>
+    <string name="channel_export">Export in progress</string>
+    <string name="channel_export_result">Video ready</string>
+</resources>

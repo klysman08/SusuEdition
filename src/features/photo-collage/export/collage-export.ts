@@ -12,6 +12,7 @@ import {
 } from "@/engine/collage";
 import type { Size } from "@/engine/types";
 import { getExportPlatform } from "@/platform/export";
+import { haptic } from "@/platform/haptics";
 import { getMediaBackend } from "@/platform/media";
 
 import { backdropMedia } from "../hooks";
@@ -30,6 +31,8 @@ export interface CollageExportState {
   size: Size | null;
   fileName: string;
   location: string | null;
+  /** Onde o arquivo ficou, para mostrar. */
+  label: string;
   bytes: number;
   error: string | null;
 }
@@ -43,6 +46,7 @@ const initial: CollageExportState = {
   size: null,
   fileName: "",
   location: null,
+  label: "",
   bytes: 0,
   error: null,
 };
@@ -163,7 +167,8 @@ export async function runCollageExport(photos: readonly CollagePhoto[]): Promise
       }
       const { bytes } = await sink.finish();
       const saved = await sink.save(fileName, destination, "image");
-      collageExportStore.setState({ status: "done", bytes, location: saved.location, finishedAt: performance.now() });
+      collageExportStore.setState({ status: "done", bytes, ...saved, finishedAt: performance.now() });
+      haptic("confirm");
     } catch (err) {
       await sink.discard().catch(() => {});
       throw err;

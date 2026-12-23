@@ -1,7 +1,7 @@
 /**
  * Destino da exportação.
  * - Tauri: bytes vão para um temporário no Rust (escrita posicional) e depois para
- *   Vídeos/SusuEdition (desktop) ou para onde o usuário escolher (celular: `content://`).
+ *   Vídeos/SusuEdition (desktop), a galeria (Android 10+) ou onde o usuário escolher.
  * - Navegador: pedaços em memória e download no fim.
  */
 import { getPlatform, isMobilePlatform, isTauri } from "./index";
@@ -29,11 +29,16 @@ const ext = (fileName: string) => fileName.split(".").pop()?.toLowerCase() ?? ""
 
 export interface ExportTargetInfo {
   freeBytes: number | null;
-  /** Pasta padrão (desktop). `null`: o usuário escolhe ao salvar. */
+  /** Pasta padrão; no Android, a pasta da galeria. `null`: o usuário escolhe ao salvar. */
   defaultDir: string | null;
-  /** O usuário precisa escolher o destino (celular). */
+  /** Não há pasta padrão: o usuário precisa escolher o destino. */
   mustPickDestination: boolean;
+  /** A pasta padrão é a galeria do celular. */
+  gallery: boolean;
+  /** Espaço ocupado durante o salvamento, em vezes o tamanho do arquivo. */
+  spaceFactor: number;
   canReveal: boolean;
+  canShare: boolean;
   /** Dá para abrir o arquivo no player do sistema. */
   canOpen: boolean;
 }
@@ -41,6 +46,8 @@ export interface ExportTargetInfo {
 export interface SavedExport {
   /** Caminho local, URI `content://` ou nome do arquivo baixado. */
   location: string;
+  /** Onde ficou, para mostrar ao usuário (uma URI `content://` não diz nada). */
+  label: string;
 }
 
 export interface ExportSink {
@@ -58,6 +65,8 @@ export interface ExportPlatform {
   pickDestination(fileName: string): Promise<string | null>;
   open(location: string): Promise<void>;
   reveal(location: string): Promise<void>;
+  /** Folha de compartilhamento do sistema. */
+  share(location: string, title: string): Promise<void>;
 }
 
 async function tauriPlatform(): Promise<ExportPlatform> {
@@ -67,7 +76,17 @@ async function tauriPlatform(): Promise<ExportPlatform> {
   return {
     async info(kind = "video") {
       const r = await invoke<{ freeBytes: number | null; defaultDir: string | null }>("export_info", { kind });
-      return { ...r, mustPickDestination: mobile || !r.defaultDir, canReveal: !mobile, canOpen: true };
+      return {
+        ...r,
+        mustPickDestination: !r.defaultDir,
+        gallery: mobile && !!r.defaultDir,
+        // No celular o temporário é copiado para o destino antes de ser apagado, e o
+        // codificador chega a passar 40% da taxa pedida em imagens com muita textura.
+        spaceFactor: mobile ? 3 : 1.2,
+        canReveal: !mobile,
+        canShare: mobile,
+        canOpen: true,
+      };
     },
 
     async createSink() {
@@ -86,7 +105,10 @@ async function tauriPlatform(): Promise<ExportPlatform> {
         },
         async save(fileName, destination, kind = "video") {
           const location = await invoke<string>("export_save", { id, fileName, destination, kind });
-          return { location };
+          if (!location.startsWith("content://")) return { location, label: location };
+          if (destination) return { location, label: fileName };
+          const { defaultDir } = await invoke<{ defaultDir: string | null }>("export_info", { kind });
+          return { location, label: defaultDir ? `${defaultDir}/${fileName}` : fileName };
         },
         async discard() {
           await invoke("export_discard", { id });
@@ -115,6 +137,10 @@ async function tauriPlatform(): Promise<ExportPlatform> {
       const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
       await revealItemInDir(location);
     },
+
+    async share(location, title) {
+      await invoke("device_share", { uri: location, title });
+    },
   };
 }
 
@@ -123,7 +149,16 @@ function webPlatform(): ExportPlatform {
     async info() {
       const est = await navigator.storage?.estimate?.().catch(() => undefined);
       const free = est?.quota !== undefined && est.usage !== undefined ? est.quota - est.usage : null;
-      return { freeBytes: free, defaultDir: null, mustPickDestination: false, canReveal: false, canOpen: false };
+      return {
+        freeBytes: free,
+        defaultDir: null,
+        mustPickDestination: false,
+        gallery: false,
+        spaceFactor: 1.2,
+        canReveal: false,
+        canShare: false,
+        canOpen: false,
+      };
     },
     async createSink() {
       let chunks: { position: number; data: Uint8Array }[] = [];
@@ -149,7 +184,7 @@ function webPlatform(): ExportPlatform {
           a.download = fileName;
           a.click();
           setTimeout(() => URL.revokeObjectURL(url), 60_000);
-          return { location: fileName };
+          return { location: fileName, label: fileName };
         },
         async discard() {
           chunks = [];
@@ -162,23 +197,34 @@ function webPlatform(): ExportPlatform {
     },
     async open() {},
     async reveal() {},
+    async share() {},
   };
 }
 
 let platform: Promise<ExportPlatform> | null = null;
 
-/** Abre o arquivo salvo no app do sistema; falha vira aviso (o botão não fica mudo). */
-export async function openExported(location: string): Promise<void> {
+/** Executa a ação num arquivo salvo; falha vira aviso (o botão não fica mudo). */
+async function withNotice(failed: "export.openFailed" | "export.shareFailed", action: () => Promise<void>) {
   try {
-    await (await getExportPlatform()).open(location);
+    await action();
   } catch (err) {
     const [{ toast }, { default: i18n }, { errorMessage }] = await Promise.all([
       import("sonner"),
       import("@/i18n"),
       import("@/lib/errors"),
     ]);
-    toast.error(i18n.t("export.openFailed"), { description: errorMessage(err) });
+    toast.error(i18n.t(failed), { description: errorMessage(err) });
   }
+}
+
+/** Abre o arquivo salvo no app do sistema. */
+export function openExported(location: string): Promise<void> {
+  return withNotice("export.openFailed", async () => (await getExportPlatform()).open(location));
+}
+
+/** Oferece o arquivo salvo aos outros apps (WhatsApp, Instagram…). */
+export function shareExported(location: string, title: string): Promise<void> {
+  return withNotice("export.shareFailed", async () => (await getExportPlatform()).share(location, title));
 }
 
 export function getExportPlatform(): Promise<ExportPlatform> {

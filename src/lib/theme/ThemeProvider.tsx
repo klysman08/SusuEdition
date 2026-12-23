@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 
+import { setSystemAppearance } from "@/platform/device";
+
 import { readStoredTheme, THEME_STORAGE_KEY, ThemeContext, type ResolvedTheme, type Theme } from "./theme-context";
 
 const media = () => window.matchMedia("(prefers-color-scheme: dark)");
@@ -25,6 +27,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const root = document.documentElement;
     root.classList.toggle("dark", resolvedTheme === "dark");
     root.style.colorScheme = resolvedTheme;
+    setSystemAppearance(resolvedTheme === "dark");
   }, [resolvedTheme]);
 
   const setTheme = useCallback((next: Theme) => {

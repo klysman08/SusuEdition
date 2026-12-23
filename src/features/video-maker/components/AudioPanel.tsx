@@ -13,7 +13,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { sourceOf, type LibraryItem } from "@/features/media-library";
 import { loadMusic } from "@/features/music";
 import { formatTime } from "@/lib/format";
-import { getExportPlatform } from "@/platform/export";
+import { getExportPlatform, shareExported } from "@/platform/export";
 import { getMediaBackend } from "@/platform/media";
 
 import { extractAudioToFile, setVideoAudioAsMusic, type AudioFileFormat } from "../extract-audio";
@@ -58,12 +58,14 @@ function ExtractAudioSection() {
       const result = await extractAudioToFile(item.id, format, (progress) => setBusy({ id: item.id, progress }));
       if (result.status === "noAudio") toast.warning(t("audioExtract.noAudio"));
       else if (result.status === "saved") {
-        const { location } = result;
+        const { location, fileName } = result;
         toast.success(t("audioExtract.saved", { name: result.fileName }), {
-          description: location,
+          description: result.label,
           action: result.canReveal
             ? { label: t("export.reveal"), onClick: () => void getExportPlatform().then((p) => p.reveal(location)) }
-            : undefined,
+            : result.canShare
+              ? { label: t("export.share"), onClick: () => void shareExported(location, fileName) }
+              : undefined,
         });
       }
     } catch (err) {

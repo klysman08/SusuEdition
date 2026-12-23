@@ -4,6 +4,7 @@
 //! - `registry`    — mídias importadas na sessão (`id → caminho/content://`)
 //! - `cache`       — thumbnails e metadados em disco
 //! - `image`       — EXIF, dimensões e thumbnails de fotos
+//! - `device`      — Android: vibração, galeria, compartilhar e segundo plano
 //! - `jobs`        — fila paralela de processamento
 //! - `project`     — projetos salvos (JSON em disco)
 //! - `uri_access`  — Android: leitura das mídias escolhidas mantida depois que o app fecha
@@ -13,6 +14,7 @@
 pub mod audio;
 pub mod beat;
 pub mod cache;
+pub mod device;
 pub mod export;
 pub mod image;
 pub mod jobs;

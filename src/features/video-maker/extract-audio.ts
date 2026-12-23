@@ -16,7 +16,7 @@ import {
 import { makeSource } from "@/engine/decode/source";
 import { sourceOf } from "@/features/media-library";
 import { loadRegisteredMusic, type LoadMusicResult } from "@/features/music";
-import { getExportPlatform } from "@/platform/export";
+import { getExportPlatform, type SavedExport } from "@/platform/export";
 import { getMediaBackend } from "@/platform/media";
 
 import { videoMediaStore, videoMusicStore } from "./store";
@@ -24,7 +24,7 @@ import { videoMediaStore, videoMusicStore } from "./store";
 export type AudioFileFormat = "m4a" | "wav";
 
 export type ExtractResult =
-  | { status: "saved"; location: string; fileName: string; bytes: number; canReveal: boolean }
+  | ({ status: "saved"; fileName: string; bytes: number; canReveal: boolean; canShare: boolean } & SavedExport)
   | { status: "cancelled" }
   /** O vídeo não tem trilha de áudio (ou o dispositivo não consegue lê-la). */
   | { status: "noAudio" };
@@ -97,7 +97,8 @@ export async function extractAudioToFile(
       }
       await sink.finish();
       const saved = await sink.save(fileName, destination, "audio");
-      return { status: "saved", location: saved.location, fileName, bytes: bytes.length, canReveal: info.canReveal };
+      const { canReveal, canShare } = info;
+      return { status: "saved", ...saved, fileName, bytes: bytes.length, canReveal, canShare };
     } catch (err) {
       await sink.discard().catch(() => {});
       throw err;

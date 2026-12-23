@@ -684,8 +684,7 @@
       "encoding": "Codificando a imagem…",
       "doneTitle": "Colagem pronta!",
       "open": "Abrir imagem",
-      "summaryTitle": "Resumo",
-      "download": "Downloads do navegador"
+      "summaryTitle": "Resumo"
     },
     "freeHint": "Arraste para mover · pinça ou a alça do canto giram e redimensionam",
     "canvasLabelFree": "Colagem em estilo livre. Arraste as fotos; setas movem, + e − mudam o tamanho, [ e ] giram.",

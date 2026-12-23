@@ -8,12 +8,17 @@ import {
   type ExportHandle,
   type ExportJob,
   type ExportMedia,
+  type ExportWaits,
   type ResolvedExport,
 } from "@/engine/export";
+import { usesBeats } from "@/engine/render/effects";
 import { isNeutralFilter, resolveFilter } from "@/engine/render/filters";
 import type { TimelineResult } from "@/engine/timeline";
 import type { QualityPreset } from "@/engine/types";
-import { getExportPlatform } from "@/platform/export";
+import i18n from "@/i18n";
+import { keepScreenOn, startBackgroundTask } from "@/platform/device";
+import { getExportPlatform, type ExportSink } from "@/platform/export";
+import { haptic } from "@/platform/haptics";
 import { getMediaBackend } from "@/platform/media";
 
 import { videoMediaStore, videoMusicStore, videoProjectStore } from "../store";
@@ -33,6 +38,8 @@ export interface ExportState {
   audioCodec: "aac" | "aac-wasm" | null;
   fileName: string;
   location: string | null;
+  /** Onde o arquivo ficou, para mostrar. */
+  label: string;
   bytes: number;
   error: string | null;
 }
@@ -48,6 +55,7 @@ const initial: ExportState = {
   audioCodec: null,
   fileName: "",
   location: null,
+  label: "",
   bytes: 0,
   error: null,
 };
@@ -95,21 +103,13 @@ export async function buildJob(timeline: TimelineResult): Promise<ExportJob> {
     filter: isNeutralFilter(filter) ? null : filter,
     effects: project.effects,
     beats:
-      project.effects.beatPulse > 0 && music.status === "ready" && music.analysis
+      usesBeats(project.effects) && music.status === "ready" && music.analysis
         ? timelineBeats(music.analysis.beats, timeline.audio, timeline.durationSec)
         : [],
     mix: project.mix,
     texts: project.texts,
     candidates,
   };
-}
-
-async function acquireWakeLock(): Promise<{ release: () => Promise<void> } | null> {
-  try {
-    return (await navigator.wakeLock?.request("screen")) ?? null;
-  } catch {
-    return null;
-  }
 }
 
 /** Exporta o vídeo. Resolve quando termina, é cancelado ou falha (estado no `exportStore`). */
@@ -126,17 +126,24 @@ export async function runVideoExport(timeline: TimelineResult): Promise<void> {
   }
 
   exportStore.setState({ ...initial, status: "running", startedAt: performance.now(), fileName });
-  const job = await buildJob(timeline);
-  const sink = await platform.createSink();
-  const wake = await acquireWakeLock();
+  const releaseScreen = keepScreenOn();
+  const task = startBackgroundTask(i18n.t("export.running"));
+  let sink: ExportSink | null = null;
+  let result: { title: string; text?: string } | undefined;
 
   try {
+    const job = await buildJob(timeline);
+    const target = (sink = await platform.createSink());
     handle = startExport(job, {
-      onChunk: (position, data) => sink.write(position, data),
+      onChunk: (position, data) => target.write(position, data),
       onMessage: (m) => {
         if (m.type === "started")
           exportStore.setState({ used: m.used, fallback: m.fallback, audioCodec: m.audioCodec });
-        else if (m.type === "progress") exportStore.setState({ frame: m.frame, totalFrames: m.totalFrames });
+        else if (m.type === "progress") {
+          exportStore.setState({ frame: m.frame, totalFrames: m.totalFrames });
+          task.progress(m.totalFrames > 0 ? m.frame / m.totalFrames : 0);
+          if (m.waits) (globalThis as { __susuExportWaits?: ExportWaits }).__susuExportWaits = m.waits;
+        }
       },
     });
     const end = await handle.finished;
@@ -144,11 +151,14 @@ export async function runVideoExport(timeline: TimelineResult): Promise<void> {
 
     if (end.type === "done") {
       exportStore.setState({ status: "saving" });
-      const { bytes } = await sink.finish();
-      const saved = await sink.save(fileName, destination);
-      exportStore.setState({ status: "done", bytes, location: saved.location, finishedAt: performance.now() });
+      const { bytes } = await target.finish();
+      const saved = await target.save(fileName, destination);
+      exportStore.setState({ status: "done", bytes, ...saved, finishedAt: performance.now() });
+      result = { title: i18n.t("export.doneTitle"), text: saved.label };
+      haptic("confirm");
     } else {
-      await sink.discard();
+      if (end.type === "error") result = { title: i18n.t("export.errorTitle"), text: end.message };
+      await target.discard();
       exportStore.setState(
         end.type === "cancelled"
           ? { status: "cancelled", finishedAt: performance.now() }
@@ -157,10 +167,12 @@ export async function runVideoExport(timeline: TimelineResult): Promise<void> {
     }
   } catch (err) {
     handle = null;
-    await sink.discard().catch(() => {});
-    exportStore.setState({ status: "error", error: errorMessage(err) });
+    await sink?.discard().catch(() => {});
+    result = { title: i18n.t("export.errorTitle"), text: errorMessage(err) };
+    exportStore.setState({ status: "error", error: errorMessage(err), finishedAt: performance.now() });
   } finally {
-    await wake?.release().catch(() => {});
+    releaseScreen();
+    task.end(result);
   }
 }
 

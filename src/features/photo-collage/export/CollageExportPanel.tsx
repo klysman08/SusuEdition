@@ -1,9 +1,12 @@
-import { CheckCircle2, Download, FolderOpen, ImageIcon, Loader2, RotateCcw, XCircle } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { CheckCircle2, Download, ImageIcon, Loader2, RotateCcw, XCircle } from "lucide-react";
+import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 
+import { PanelAction } from "@/components/common/PanelAction";
 import { LabeledValue, Section } from "@/components/common/Section";
+import { useDestinationLabel, useExportTarget } from "@/components/common/export-target";
+import { SavedFile } from "@/components/common/SavedFile";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -13,7 +16,6 @@ import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { COLLAGE_QUALITIES, collageSize, type CollageQuality, type ImageFormat } from "@/engine/collage";
 import { formatBytes, formatDuration } from "@/lib/format";
-import { getExportPlatform, type ExportTargetInfo, openExported } from "@/platform/export";
 
 import { useCollage, useCollagePhotos } from "../hooks";
 import { collageProjectStore } from "../store";
@@ -38,13 +40,6 @@ function ExportDialog() {
   const { t, i18n } = useTranslation();
   const s = useStore(collageExportStore);
   const photos = useCollagePhotos();
-  const [caps, setCaps] = useState({ reveal: false, open: false });
-
-  useEffect(() => {
-    void getExportPlatform()
-      .then((p) => p.info("image"))
-      .then((i) => setCaps({ reveal: i.canReveal, open: i.canOpen }));
-  }, []);
 
   const open = s.status !== "idle";
   const busy = s.status === "loading" || s.status === "encoding" || s.status === "saving";
@@ -102,32 +97,16 @@ function ExportDialog() {
                 {t("export.doneDescription", { size: formatBytes(s.bytes, i18n.language), time: formatDuration(took) })}
               </DialogDescription>
             </DialogHeader>
-            <p
-              className="truncate rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground"
-              title={s.location ?? ""}
-            >
-              {s.location}
-            </p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {caps.open && (
-                <Button
-                  onClick={() => s.location && void openExported(s.location)}
-                  className={caps.reveal ? "" : "sm:col-span-2"}
-                >
-                  <ImageIcon />
-                  {t("collage.export.open")}
-                </Button>
-              )}
-              {caps.reveal && (
-                <Button
-                  variant="outline"
-                  onClick={() => s.location && void getExportPlatform().then((p) => p.reveal(s.location!))}
-                >
-                  <FolderOpen />
-                  {t("export.reveal")}
-                </Button>
-              )}
-            </div>
+            {s.location && (
+              <SavedFile
+                kind="image"
+                location={s.location}
+                label={s.label}
+                fileName={s.fileName}
+                openLabel={t("collage.export.open")}
+                openIcon={ImageIcon}
+              />
+            )}
           </>
         )}
 
@@ -172,15 +151,10 @@ export function CollageExportPanel() {
   const askDestination = useCollage((s) => s.askDestination);
   const photos = useCollagePhotos();
   const status = useStore(collageExportStore, (s) => s.status);
-  const [info, setInfo] = useState<ExportTargetInfo | null>(null);
+  const info = useExportTarget("image", status);
+  const destination = useDestinationLabel(info, askDestination);
   const { setExport } = collageProjectStore.getState();
   const max = gpuMaxSize();
-
-  useEffect(() => {
-    void getExportPlatform()
-      .then((p) => p.info("image"))
-      .then(setInfo);
-  }, [status]);
 
   const size = collageSize(aspect, quality, max);
   // Estimativa grosseira: JPEG ~0,2–0,5 B/px conforme a qualidade; PNG ~2 B/px em fotos.
@@ -251,13 +225,7 @@ export function CollageExportPanel() {
           </Row>
           <Row label={t("collage.export.photos")}>{photos.length}</Row>
           <Row label={t("export.estimatedSize")}>~{formatBytes(estimate, i18n.language)}</Row>
-          <Row label={t("export.destination")}>
-            {info?.mustPickDestination || askDestination
-              ? t("export.destinationPick")
-              : info && !info.defaultDir
-                ? t("collage.export.download")
-                : (info?.defaultDir ?? "…")}
-          </Row>
+          <Row label={t("export.destination")}>{destination}</Row>
         </div>
         {info && !info.mustPickDestination && (
           <div className="mt-3 flex items-center justify-between gap-3 border-t pt-3">
@@ -272,16 +240,14 @@ export function CollageExportPanel() {
           </div>
         )}
         {empty && <p className="mt-3 text-xs text-muted-foreground">{t("collage.export.noPhotos")}</p>}
-        <Button
-          size="lg"
-          className="mt-4 w-full"
-          disabled={empty || busy}
-          onClick={() => void runCollageExport(photos)}
-        >
+      </Section>
+
+      <PanelAction>
+        <Button size="lg" className="w-full" disabled={empty || busy} onClick={() => void runCollageExport(photos)}>
           <Download />
           {t("collage.export.start")}
         </Button>
-      </Section>
+      </PanelAction>
 
       <ExportDialog />
     </div>
