@@ -34,9 +34,11 @@ pub async fn media_register<R: Runtime>(
         if kept > 0 {
             log::debug!("acesso persistente a {kept} de {} mídias", uris.len());
         }
+        let names = crate::services::uri_access::display_names(&uris);
         let registry = tauri::Manager::state::<MediaRegistry>(&app);
         uris.into_iter()
-            .map(|uri| match registry.register(&app, &uri) {
+            .zip(names)
+            .map(|(uri, name)| match registry.register(&app, &uri, name) {
                 Ok(media) => RegisterOutcome::Ok { media },
                 Err(e) => RegisterOutcome::Error {
                     uri,

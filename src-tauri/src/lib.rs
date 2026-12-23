@@ -38,6 +38,7 @@ pub fn run() {
             commands::audio::audio_analyze_pcm,
             commands::device::device_haptic,
             commands::device::device_appearance,
+            commands::device::device_pick_documents,
             commands::device::device_share,
             commands::device::device_task_start,
             commands::device::device_task_progress,

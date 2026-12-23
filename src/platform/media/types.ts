@@ -40,8 +40,11 @@ export interface MediaBackend {
   readonly name: "tauri" | "web";
   /** Abre o seletor nativo. Retorna lista vazia se o usuário cancelar. */
   pick(opts?: { imagesOnly?: boolean }): Promise<PickedMedia[]>;
-  /** Seletor de música (um arquivo). */
-  pickAudio(): Promise<PickedMedia[]>;
+  /**
+   * Seletor de música: arquivos de áudio ou, com `from: "video"`, vídeos de onde tirar o
+   * áudio. Um arquivo por vez, a não ser com `multiple`.
+   */
+  pickAudio(opts?: { from?: "audio" | "video"; multiple?: boolean }): Promise<PickedMedia[]>;
   /** Waveform, BPM e batidas da música (Rust; no navegador só a waveform). */
   analyzeAudio(id: string): Promise<AudioAnalysis>;
   register(picked: PickedMedia[]): Promise<RegisterOutcome[]>;

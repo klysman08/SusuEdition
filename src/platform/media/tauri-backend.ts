@@ -7,7 +7,14 @@ import { errorMessage } from "@/lib/errors";
 
 import { invokeBinary } from "../ipc";
 
-import { AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, SUPPORTED_EXTENSIONS } from "./formats";
+import {
+  AUDIO_EXTENSIONS,
+  AUDIO_MIME_FILTER,
+  IMAGE_EXTENSIONS,
+  SUPPORTED_EXTENSIONS,
+  VIDEO_EXTENSIONS,
+  VIDEO_MIME_FILTER,
+} from "./formats";
 import type { MediaBackend, PickedMedia, ProcessEvent, RegisterOutcome } from "./types";
 
 /** Tamanho do lote ao reabrir um projeto (mantém cada chamada IPC curta). */
@@ -70,14 +77,21 @@ export function createTauriBackend(isMobile: boolean): MediaBackend {
       return uris.map((uri): PickedMedia => ({ type: "native", uri }));
     },
 
-    async pickAudio() {
-      const { open } = await import("@tauri-apps/plugin-dialog");
-      const result = await open({
-        multiple: false,
-        pickerMode: "document",
-        filters: [{ name: "Música", extensions: [...AUDIO_EXTENSIONS] }],
-      });
-      return typeof result === "string" ? [{ type: "native", uri: result }] : [];
+    async pickAudio(opts) {
+      const video = opts?.from === "video";
+      const multiple = opts?.multiple ?? false;
+      const mimes = video ? VIDEO_MIME_FILTER : AUDIO_MIME_FILTER;
+      let uris = isMobile ? await invoke<string[] | null>("device_pick_documents", { mimes, multiple }) : null;
+      if (uris === null) {
+        const { open } = await import("@tauri-apps/plugin-dialog");
+        const extensions = video ? VIDEO_EXTENSIONS : AUDIO_EXTENSIONS;
+        const result = await open({
+          multiple,
+          filters: [{ name: video ? "Vídeos" : "Música", extensions: [...extensions] }],
+        });
+        uris = result === null ? [] : Array.isArray(result) ? result : [result];
+      }
+      return uris.map((uri): PickedMedia => ({ type: "native", uri }));
     },
 
     analyzeAudio(id) {

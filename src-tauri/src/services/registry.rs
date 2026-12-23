@@ -99,9 +99,12 @@ pub fn sniff_kind(header: &[u8], name: &str) -> (MediaKind, String) {
         "mp4" | "m4v" => (MediaKind::Video, "video/mp4".into()),
         "mov" => (MediaKind::Video, "video/quicktime".into()),
         "webm" => (MediaKind::Video, "video/webm".into()),
+        "weba" => (MediaKind::Audio, "audio/webm".into()),
+        "mka" => (MediaKind::Audio, "audio/x-matroska".into()),
         "mkv" => (MediaKind::Video, "video/x-matroska".into()),
         "mp3" => (MediaKind::Audio, "audio/mpeg".into()),
-        "m4a" | "aac" => (MediaKind::Audio, "audio/mp4".into()),
+        "m4a" | "m4b" => (MediaKind::Audio, "audio/mp4".into()),
+        "aac" => (MediaKind::Audio, "audio/aac".into()),
         "wav" => (MediaKind::Audio, "audio/wav".into()),
         "ogg" | "oga" | "opus" => (MediaKind::Audio, "audio/ogg".into()),
         "aif" | "aiff" => (MediaKind::Audio, "audio/aiff".into()),
@@ -119,10 +122,12 @@ impl MediaRegistry {
     }
 
     /// Registra uma mídia a partir de um caminho/URI devolvido pelo seletor de arquivos.
+    /// `name` é o nome do arquivo quando a URI não o traz (Android).
     pub fn register<R: Runtime>(
         &self,
         app: &AppHandle<R>,
         uri: &str,
+        name: Option<String>,
     ) -> AppResult<RegisteredMedia> {
         let path = FilePath::from_str(uri).expect("FilePath::from_str é infalível");
         let mut file = Self::open_path(app, &path)?;
@@ -136,7 +141,7 @@ impl MediaRegistry {
 
         let mut header = [0u8; 64];
         let n = read_up_to(&mut file, &mut header)?;
-        let name = display_name(uri);
+        let name = name.unwrap_or_else(|| display_name(uri));
         let (kind, mime) = sniff_kind(&header[..n], &name);
 
         let id = media_id(uri, size, modified_ms);

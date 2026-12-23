@@ -1,9 +1,10 @@
 //! Recursos do aparelho (Android). No desktop os comandos existem e não fazem nada.
 
+use serde::Deserialize;
 use serde_json::json;
 use tauri::{AppHandle, Runtime};
 
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::services::device::call;
 
 #[tauri::command]
@@ -17,6 +18,28 @@ pub async fn device_haptic<R: Runtime>(app: AppHandle<R>, kind: String) -> AppRe
 pub async fn device_appearance<R: Runtime>(app: AppHandle<R>, dark: bool) -> AppResult<()> {
     call(&app, "appearance", json!({ "dark": dark })).await?;
     Ok(())
+}
+
+#[derive(Deserialize)]
+struct Picked {
+    uris: Vec<String>,
+}
+
+/// Seletor de arquivos do Android com acesso que pode ser mantido (ver `DevicePlugin.kt`).
+/// `None` nas outras plataformas: lá vale o seletor do plugin `dialog`.
+#[tauri::command]
+pub async fn device_pick_documents<R: Runtime>(
+    app: AppHandle<R>,
+    mimes: Vec<String>,
+    multiple: bool,
+) -> AppResult<Option<Vec<String>>> {
+    let args = json!({ "mimes": mimes, "multiple": multiple });
+    let Some(reply) = call(&app, "pickDocuments", args).await? else {
+        return Ok(None);
+    };
+    let picked: Picked =
+        serde_json::from_value(reply).map_err(|e| AppError::Unsupported(e.to_string()))?;
+    Ok(Some(picked.uris))
 }
 
 /// Compartilha um arquivo já salvo (URI `content://`).

@@ -12,12 +12,15 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.view.HapticFeedbackConstants
 import android.webkit.WebView
+import androidx.activity.result.ActivityResult
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
@@ -49,6 +52,12 @@ class ShareArgs {
 }
 
 @InvokeArg
+class PickArgs {
+  lateinit var mimes: Array<String>
+  var multiple: Boolean = false
+}
+
+@InvokeArg
 class TaskArgs {
   var title: String? = null
   var text: String? = null
@@ -57,7 +66,7 @@ class TaskArgs {
 
 /**
  * Recursos do Android usados pela interface: resposta tátil, cores das barras do sistema,
- * salvar na galeria, compartilhar e manter a exportação viva em segundo plano.
+ * escolher arquivos, salvar na galeria, compartilhar e manter a exportação viva em segundo plano.
  * Chamado por `src-tauri/src/services/device.rs`; os comandos rodam na thread principal.
  */
 @TauriPlugin
@@ -94,6 +103,39 @@ class DevicePlugin(private val activity: Activity) : Plugin(activity) {
     Appearance.save(activity, dark)
     Appearance.apply(activity, dark)
     invoke.resolve()
+  }
+
+  /**
+   * Seletor de arquivos cujo acesso pode ser mantido depois que o app fecha. O do plugin
+   * `dialog` usa ACTION_GET_CONTENT, que em documentos (músicas) só vale enquanto o app
+   * vive: ao reabrir o projeto, o Android negava a leitura.
+   */
+  @Command
+  fun pickDocuments(invoke: Invoke) {
+    try {
+      val args = invoke.parseArgs(PickArgs::class.java)
+      val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+        addCategory(Intent.CATEGORY_OPENABLE)
+        type = "*/*"
+        putExtra(Intent.EXTRA_MIME_TYPES, args.mimes)
+        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, args.multiple)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+      }
+      startActivityForResult(invoke, intent, "documentsPicked")
+    } catch (e: Exception) {
+      invoke.reject(e.message ?: "não foi possível abrir o seletor de arquivos", e)
+    }
+  }
+
+  /** Lista vazia: a pessoa voltou sem escolher. */
+  @ActivityCallback
+  fun documentsPicked(invoke: Invoke, result: ActivityResult) {
+    val data = result.data.takeIf { result.resultCode == Activity.RESULT_OK }
+    val uris = JSArray()
+    val clip = data?.clipData
+    if (clip != null) for (i in 0 until clip.itemCount) uris.put(clip.getItemAt(i).uri.toString())
+    else data?.data?.let { uris.put(it.toString()) }
+    invoke.resolve(JSObject().apply { put("uris", uris) })
   }
 
   /** Copia o arquivo pronto para a galeria (MediaStore, sem pedir permissão). */

@@ -3,7 +3,7 @@ import { createProbePool, type ProbePool } from "@/engine/decode";
 import { convertibleImage, convertImageToJpeg } from "@/engine/decode/convert-image";
 import type { MediaKind } from "@/engine/types";
 
-import { ACCEPT_ATTRIBUTE, AUDIO_ACCEPT_ATTRIBUTE } from "./formats";
+import { ACCEPT_ATTRIBUTE, AUDIO_ACCEPT_ATTRIBUTE, VIDEO_ACCEPT_ATTRIBUTE } from "./formats";
 import type { MediaBackend, PickedMedia, RegisterOutcome } from "./types";
 
 /** Hash FNV-1a de 64 bits em hex — id estável para arquivos do navegador. */
@@ -84,8 +84,10 @@ export function createWebBackend(): MediaBackend {
       return (await pickFiles(accept)).map((file): PickedMedia => ({ type: "web", file }));
     },
 
-    async pickAudio() {
-      return (await pickFiles(AUDIO_ACCEPT_ATTRIBUTE, false)).map((file): PickedMedia => ({ type: "web", file }));
+    async pickAudio(opts) {
+      const accept = opts?.from === "video" ? VIDEO_ACCEPT_ATTRIBUTE : AUDIO_ACCEPT_ATTRIBUTE;
+      const files = await pickFiles(accept, opts?.multiple ?? false);
+      return files.map((file): PickedMedia => ({ type: "web", file }));
     },
 
     /** Navegador: waveform + batidas pelo detector em TypeScript (o app nativo usa o de Rust). */

@@ -1,5 +1,5 @@
 //! Recursos do Android usados pela interface (`DevicePlugin.kt`): resposta tátil, cores das
-//! barras do sistema, galeria, compartilhar e exportação em segundo plano.
+//! barras do sistema, seletor de arquivos, galeria, compartilhar e exportação em segundo plano.
 //!
 //! Nas outras plataformas `call` não faz nada e devolve `None`.
 
