@@ -105,8 +105,14 @@ export function createTauriBackend(isMobile: boolean): MediaBackend {
 
     storeConverted,
 
-    async cacheAudioAnalysis(id, analysis) {
-      await invoke("audio_cache_put", { id, analysis });
+    analyzePcm(id, mono) {
+      const pcm = new Int16Array(mono.samples.length);
+      for (let i = 0; i < pcm.length; i++) pcm[i] = Math.max(-1, Math.min(1, mono.samples[i]!)) * 32767;
+      return invokeBinary<AudioAnalysis>("audio_analyze_pcm", new Uint8Array(pcm.buffer), {
+        "x-media-id": id,
+        "x-source-rate": String(Math.round(mono.sourceRate)),
+        "x-channels": String(mono.channels),
+      });
     },
 
     async processImages(all, onEvent) {

@@ -45,6 +45,7 @@ export function snapTime(t: number, beats: readonly Beat[], enabled: boolean, ma
 /**
  * Seleção inicial: começa na primeira batida forte dos primeiros 10 s (pula silêncio
  * de introdução) e dura até `preferred` segundos, terminando numa batida se houver uma perto.
+ * Quando a análise conhece os compassos, começa e termina no tempo 1 de um deles.
  */
 export function defaultSelection(
   durationSec: number,
@@ -52,9 +53,12 @@ export function defaultSelection(
   preferred = DEFAULT_SELECTION_SEC,
 ): Selection {
   const strong = beats.find((b) => b.strength >= 0.3 && b.timeSec <= 10);
-  const inSec = strong?.timeSec ?? 0;
+  const bars = beats.filter((b) => b.position === 0);
+  const opening = strong && bars.find((b) => b.timeSec >= strong.timeSec && b.timeSec <= strong.timeSec + 4);
+  const inSec = (opening ?? strong)?.timeSec ?? 0;
   const target = Math.min(durationSec, inSec + preferred);
-  const outSec = target >= durationSec ? durationSec : snapTime(target, beats, true, 0.5);
+  const outSec =
+    target >= durationSec ? durationSec : (nearestBeat(target, bars, 2)?.timeSec ?? snapTime(target, beats, true, 0.5));
   return clampSelection({ inSec, outSec }, durationSec);
 }
 

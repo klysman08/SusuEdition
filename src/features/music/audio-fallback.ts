@@ -6,13 +6,12 @@
  * essa cópia. O áudio de um MP4 (vídeo, ou áudio HE-AAC baixado do Instagram) é só
  * analisado aqui: a prévia e a exportação já leem o original pelo WebView.
  */
-import { computePeaks, detectBeats, encodeWav, type AudioAnalysis } from "@/engine/audio";
+import { encodeWav, type AudioAnalysis } from "@/engine/audio";
 import { decodeAudioMono, decodeAudioPcm } from "@/engine/decode/decode-audio";
 import type { MediaBackend } from "@/platform/media";
 
-/** Mesma taxa e resolução da waveform da análise nativa. */
+/** Mesma taxa da análise nativa. */
 const ANALYSIS_RATE = 11_025;
-const PEAK_BUCKETS = 4000;
 
 export class UndecodableAudioError extends Error {
   constructor() {
@@ -43,14 +42,6 @@ export async function analyzeAudioWithFallback(
     // Vídeo (ou áudio dentro de MP4): só a análise; prévia e exportação leem o original.
     const mono = await decodeAudioMono(source, url, ANALYSIS_RATE);
     if (!mono || mono.samples.length === 0) throw new UndecodableAudioError();
-    const analysis: AudioAnalysis = {
-      durationSec: mono.samples.length / ANALYSIS_RATE,
-      sourceRate: mono.sourceRate,
-      channels: mono.channels,
-      peaks: computePeaks(mono.samples, PEAK_BUCKETS),
-      ...detectBeats(mono.samples, ANALYSIS_RATE),
-    };
-    await backend.cacheAudioAnalysis(id, analysis).catch(() => {});
-    return analysis;
+    return backend.analyzePcm(id, mono);
   }
 }

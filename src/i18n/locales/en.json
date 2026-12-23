@@ -192,7 +192,9 @@
     "summaryPhotos_one": "{{count}} photo",
     "summaryPhotos_other": "{{count}} photos",
     "onlyPhotos": "Collages accept photos only",
-    "missing": "File not found"
+    "missing": "File not found",
+    "emptyTouch": "Pick as many as you like from your gallery: hundreds at once work fine.",
+    "emptyTouchPhotos": "Pick from 2 to dozens of photos from your gallery."
   },
   "music": {
     "emptyTitle": "Choose the video's music",
@@ -320,7 +322,7 @@
     "beatSyncTitle": "Sync to the beat",
     "beatSyncHint": "Cuts land on the beats of the music. Pick how the video should follow the song.",
     "beatSync": "Cut on the beat",
-    "beatSyncStats": "{{snapped}} of {{cuts}} cuts on the beat · {{bpm}} BPM",
+    "beatSyncStats": "{{snapped}} of {{cuts}} cuts on the beat, {{bars}} at the start of a bar · {{bpm}} BPM",
     "beatSyncNoMusic": "Add a track to cut on the beat.",
     "beatSyncNoBeats": "No beats detected in this track.",
     "chooseMusic": "Choose music",
@@ -333,7 +335,7 @@
     },
     "presetHint": {
       "dynamic": "Faster in intense parts, slower in calm ones.",
-      "steady": "Even pace, nearest beat.",
+      "steady": "Every item lasts the same number of beats.",
       "bars": "Cuts at the start of each bar.",
       "accents": "Chases the hardest hits."
     },
@@ -358,7 +360,21 @@
     "soundPreview": "Play the effect",
     "sfxVolume": "Sound effects volume",
     "sfxVolumeHint": "Pick a sound effect under Rhythm › Transition to hear it.",
-    "motionOnVideos": "Apply to videos too"
+    "motionOnVideos": "Apply to videos too",
+    "every": "Change every",
+    "everyAuto": "Auto",
+    "everyBeats_one": "{{count}} beat",
+    "everyBeats_other": "{{count}} beats",
+    "everyAutoHint": "Automatic: the number of beats closest to the time per item.",
+    "everyFixed_one": "Each item lasts {{count}} beat, about {{time}}.",
+    "everyFixed_other": "Each item lasts {{count}} beats, about {{time}}.",
+    "everyVaries_one": "{{count}} beat on average, about {{time}}: fewer in intense parts, more in calm ones.",
+    "everyVaries_other": "{{count}} beats on average, about {{time}}: fewer in intense parts, more in calm ones.",
+    "barStart": "Start of the bar",
+    "barStartHint": "Change it if cuts land on the wrong beat.",
+    "barStartDetected": "Detected beat",
+    "barStartLater_one": "{{count}} beat later",
+    "barStartLater_other": "{{count}} beats later"
   },
   "preview": {
     "title": "Preview",
@@ -402,7 +418,8 @@
       "error": "Couldn't read that file"
     },
     "crop": "Crop",
-    "sound": "Entrance sound"
+    "sound": "Entrance sound",
+    "allSettings": "Settings for this item"
   },
   "motion": {
     "none": "None",
@@ -440,7 +457,18 @@
     "split": "Split at the playhead (S)",
     "addMarker": "Add a marker here in the music (M)",
     "removeMarker": "Remove this marker (M)",
-    "crop": "Crop the picture"
+    "crop": "Crop the picture",
+    "bar": {
+      "split": "Split",
+      "crop": "Crop",
+      "adjust": "Adjust",
+      "earlier": "Earlier",
+      "later": "Later",
+      "remove": "Remove",
+      "auto": "Automatic",
+      "manual": "Manual"
+    },
+    "musicLoading": "Analyzing the music…"
   },
   "trim": {
     "title": "Trim video",
@@ -562,7 +590,7 @@
     "fps": "Frames per second",
     "resolution": "Resolution",
     "duration": "Length",
-    "estimatedSize": "Size (up to)",
+    "estimatedSize": "Estimated size",
     "destination": "Destination",
     "destinationPick": "You choose where to save",
     "askDestination": "Ask where to save",
@@ -586,7 +614,12 @@
     "errorTitle": "Couldn't export",
     "retry": "Try again",
     "fallback": "This device can't encode at that quality — exported at {{width}}×{{height}}.",
-    "hint4k": "4K needs a compatible hardware encoder; otherwise the app falls back to 1080p."
+    "hint4k": "4K needs a compatible hardware encoder; otherwise the app falls back to 1080p.",
+    "destinationGallery": "Gallery, in the SusuEdition folder",
+    "destinationDownload": "Browser downloads",
+    "canLeave": "You can use other apps or turn the screen off: the export keeps going and you'll get a notification when it's done.",
+    "share": "Share",
+    "shareFailed": "Couldn't share the file"
   },
   "collage": {
     "emptyPreview": "Add photos to see the collage.",
@@ -722,7 +755,12 @@
     "letterbox": "Cinema bars",
     "beatPulse": "Pulse on the beat",
     "beatPulseHint": "The picture gives a small zoom kick on every beat of the music.",
-    "beatPulseNoMusic": "Needs a song with detected beats."
+    "beatPulseNoMusic": "Needs a song with detected beats.",
+    "beatFlash": "Flash on the beat",
+    "beatFlashHint": "A short flash on the beats, always with a safe gap between them.",
+    "chroma": "Color split",
+    "chromaHint": "Red and blue drift apart near the edges, stronger on the beat.",
+    "grain": "Film grain"
   },
   "audioExtract": {
     "title": "Extract audio from videos",
@@ -763,7 +801,7 @@
     "create": "Create a video with this template",
     "applyToCurrent": "Apply to “{{name}}”",
     "applied": "Template {{name}} applied",
-    "appliedHint": "Ctrl+Z undoes it. Per-clip adjustments were kept.",
+    "appliedHint": "Per-clip adjustments were kept.",
     "error": "Couldn't apply the template",
     "change": "Change template",
     "feature": {
@@ -897,5 +935,14 @@
       "typewriter": "Type"
     },
     "laneLabel": "Texts on the timeline"
+  },
+  "leftover": {
+    "message_one": "{{count}} item was left out of the video",
+    "message_other": "{{count}} items were left out of the video",
+    "action": "Include all",
+    "dismiss": "Dismiss",
+    "done_one": "The item is in the video",
+    "done_other": "All {{count}} items are in the video",
+    "doneHint": "{{time}} in total, about {{each}} s each"
   }
 }

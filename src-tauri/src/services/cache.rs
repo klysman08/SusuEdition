@@ -87,7 +87,9 @@ impl MediaCache {
 
     pub fn get_audio(&self, id: &str) -> Option<AudioAnalysis> {
         let bytes = fs::read(self.audio_path(id)?).ok()?;
-        serde_json::from_slice(&bytes).ok()
+        serde_json::from_slice(&bytes)
+            .ok()
+            .filter(|a: &AudioAnalysis| a.version == AudioAnalysis::VERSION)
     }
 
     pub fn put_audio(&self, id: &str, analysis: &AudioAnalysis) -> AppResult<()> {

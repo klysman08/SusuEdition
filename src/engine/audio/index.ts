@@ -24,5 +24,7 @@ export interface AudioAnalysis {
   peaks: number[];
   /** `null` quando não há pulso detectável (fala, ambiente, silêncio). */
   bpm: number | null;
+  /** Tempos por compasso (ausente na análise do navegador: 4). */
+  beatsPerBar?: number;
   beats: Beat[];
 }

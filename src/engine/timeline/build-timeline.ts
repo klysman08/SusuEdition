@@ -1,6 +1,7 @@
 import type { SfxKind } from "../audio/sfx";
 import { normalizeCrop } from "../render/crop";
-import { applyCuts, BEAT_SYNC_PRESETS, clampTransition, syncCutsToBeats } from "./beat-sync";
+import { applyCuts, BEAT_SYNC_PRESETS, clampTransition, musicalDuration, syncCutsToBeats } from "./beat-sync";
+import { barLength, medianInterval } from "./rhythm";
 import { TRANSITIONS } from "./transitions";
 import type {
   AudioPlan,
@@ -84,6 +85,21 @@ function plan(item: TimelineItem, s: TimelineSettings): Planned {
   return { item, sourceInSec: sourceIn, durationSec: Math.min(wanted, available), maxSec: available, locked };
 }
 
+/**
+ * Com sincronia, cada mídia livre dura um número natural de batidas (1, 2, 4, 8) já no
+ * planejamento: assim entram tantas mídias quantas a música pede e os cortes caem no
+ * compasso, em vez de deslizar por ele com durações como 4,3 batidas.
+ */
+function planInBeats(items: Planned[], s: TimelineSettings, period: number, perBar: number): Planned[] {
+  const { every } = s.beatSync;
+  return items.map((p) => {
+    if (p.locked) return p;
+    const wanted = every ? every * period : p.durationSec;
+    const durationSec = musicalDuration(wanted, period, { perBar, minSec: s.minClipSec, maxSec: p.maxSec });
+    return { ...p, durationSec: Math.min(durationSec, p.maxSec) };
+  });
+}
+
 function targetDuration(input: BuildTimelineInput, contentSec: number): number {
   const { total } = input.settings;
   switch (total.mode) {
@@ -157,6 +173,35 @@ function fitOverflow(items: Planned[], target: number, minClip: number): { kept:
 }
 
 /**
+ * A última mídia cortada pelo fim da música pode sobrar com menos de uma batida, um
+ * lampejo. Se ela é a última do projeto, ganha tempo da anterior; se outras já ficaram de
+ * fora, sai também e a anterior vai até o fim.
+ */
+function settleTail(
+  kept: Planned[],
+  planned: readonly Planned[],
+  period: number,
+  minClip: number,
+  warnings: TimelineWarning[],
+): Planned[] {
+  const tail = kept.at(-1);
+  const before = kept.at(-2);
+  if (!tail || !before || tail.locked || before.locked) return kept;
+  const whole = planned[kept.length - 1]!.durationSec;
+  if (tail.durationSec >= period * 0.75 || whole <= tail.durationSec + EPS) return kept;
+  const both = before.durationSec + tail.durationSec;
+  if (planned.length === kept.length) {
+    const wanted = Math.min(period, whole);
+    if (both - wanted < Math.max(minClip, period * 0.75)) return kept;
+    return [...kept.slice(0, -2), { ...before, durationSec: both - wanted }, { ...tail, durationSec: wanted }];
+  }
+  if (both > before.maxSec) return kept;
+  const dropped = warnings.find((w) => w.kind === "itemsDropped");
+  if (dropped?.kind === "itemsDropped") dropped.mediaIds.unshift(tail.item.media.id);
+  return [...kept.slice(0, -2), { ...before, durationSec: both }];
+}
+
+/**
  * Constrói a timeline do Video Maker. Função pura e determinística (SPEC §2.6).
  *
  * Com `settings.beatSync.enabled` e batidas, os cortes são alinhados à música
@@ -166,9 +211,27 @@ export function buildTimeline(input: BuildTimelineInput): TimelineResult {
   const { settings: s, music } = input;
   const warnings: TimelineWarning[] = [];
 
-  const planned = input.items.map((it) => plan(it, s)).filter((p) => p.durationSec > EPS);
-  const contentSec = planned.reduce((a, p) => a + p.durationSec, 0);
-  const target = targetDuration(input, contentSec);
+  const beats = s.beatSync.enabled && music && input.beats && input.beats.length > 0 ? input.beats : null;
+  const period = beats ? medianInterval(beats) : 0;
+  const perBar = beats ? barLength(beats) : 4;
+  const sum = (items: readonly Planned[]) => items.reduce((a, p) => a + p.durationSec, 0);
+
+  let planned = input.items.map((it) => plan(it, s)).filter((p) => p.durationSec > EPS);
+  let contentSec = sum(planned);
+  let target = targetDuration(input, contentSec);
+  if (beats && beats.length > 1) {
+    const inBeats = planInBeats(planned, s, period, perBar);
+    const sec = sum(inBeats);
+    // Arredondar não pode encurtar um vídeo que preenchia a música nem deixar de fora
+    // mídias que cabiam: nesses casos só a sincronia ajusta as durações.
+    const fills = sec >= Math.min(contentSec, target) - EPS;
+    const fits = s.overflow === "fit" || contentSec > target + EPS || sec <= target + EPS;
+    if (s.beatSync.every || s.total.mode === "items" || (fills && fits)) {
+      planned = inBeats;
+      contentSec = sec;
+      target = targetDuration(input, contentSec);
+    }
+  }
 
   let kept = planned;
   if (contentSec > target + EPS) {
@@ -179,6 +242,8 @@ export function buildTimeline(input: BuildTimelineInput): TimelineResult {
       warnings.push({ kind: "itemsDropped", mediaIds: res.dropped.map((p) => p.item.media.id) });
     }
   }
+
+  if (beats && s.overflow === "drop") kept = settleTail(kept, planned, period, s.minClipSec, warnings);
 
   let segments: TimelineSegment[] = [];
   let cursor = 0;
@@ -218,8 +283,8 @@ export function buildTimeline(input: BuildTimelineInput): TimelineResult {
   let beatSync: TimelineResult["beatSync"];
 
   // Sincronia com batidas: move os cortes; a duração total não muda.
-  if (s.beatSync.enabled && music && input.beats && input.beats.length > 0 && segments.length > 1) {
-    const onTimeline = input.beats
+  if (beats && music && segments.length > 1) {
+    const onTimeline = beats
       .map((b) => ({ ...b, timeSec: b.timeSec - music.inSec }))
       .filter((b) => b.timeSec > 0 && b.timeSec < durationSec);
     const maxDurations = kept.map((p) => p.maxSec);
@@ -227,6 +292,7 @@ export function buildTimeline(input: BuildTimelineInput): TimelineResult {
       profile: BEAT_SYNC_PRESETS[s.beatSync.preset],
       flexibility: s.beatSync.flexibility,
       minClipSec: s.minClipSec,
+      beatsPerBar: perBar,
       locked: kept.map((p) => p.locked),
     });
     segments = applyCuts(

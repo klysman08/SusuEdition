@@ -34,6 +34,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::app::app_info,
             commands::audio::audio_analyze,
+            commands::audio::audio_analyze_pcm,
             commands::export::export_info,
             commands::export::export_begin,
             commands::export::export_write,
@@ -47,7 +48,6 @@ pub fn run() {
             commands::media::media_cache_get,
             commands::media::media_cache_put,
             commands::media::media_put_converted,
-            commands::media::audio_cache_put,
             commands::project::project_list,
             commands::project::project_read,
             commands::project::project_write,

@@ -27,7 +27,7 @@ import {
 } from "./project-file";
 import { pickSettings } from "./project-store";
 import { videoMediaStore, videoMusicStore, videoProjectStore } from "./store";
-import { computeTimeline } from "./timeline-input";
+import { computeTimeline, musicRhythm } from "./timeline-input";
 
 export type SessionStatus = "idle" | "loading" | "saving" | "saved" | "error";
 
@@ -61,6 +61,8 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 let restoring = false;
 /** Música do arquivo enquanto ela ainda está sendo reaberta (para não gravar "sem música"). */
 let pendingMusic: ProjectMusicRef | null = null;
+/** Duração gravada no projeto reaberto, válida até a música dele carregar. */
+let restoredDuration = 0;
 let lastSaved = "";
 /** Muda a cada troca de projeto: tarefas em segundo plano do anterior se descartam. */
 let epoch = 0;
@@ -124,7 +126,8 @@ export function buildProjectFile(now = Date.now()): VideoProjectFile {
         : null;
 
   const selection = music.status === "ready" ? music.selection : null;
-  const timeline = computeTimeline(order, items, overrides, settings.timeline, selection);
+  const rhythm = musicRhythm(music.analysis, settings.markers, settings.timeline.beatSync.barShift);
+  const timeline = computeTimeline(order, items, overrides, settings.timeline, selection, rhythm);
 
   return {
     version: PROJECT_VERSION,
@@ -134,7 +137,8 @@ export function buildProjectFile(now = Date.now()): VideoProjectFile {
       createdAt: session.createdAt,
       updatedAt: now,
       mediaCount: media.length,
-      durationSec: timeline.durationSec,
+      // Com a música ainda carregando, a duração calculada seria a do vídeo sem ela.
+      durationSec: pendingMusic && music.status !== "ready" ? restoredDuration : timeline.durationSec,
       aspect: settings.aspect,
       coverId: first ? sourceOf(first) : null,
     },
@@ -269,6 +273,7 @@ async function loadProject(id: string): Promise<OpenResult> {
         overrides: remapOverrides(file.settings.overrides, report.idMap),
       });
       pendingMusic = file.music;
+      restoredDuration = file.summary.durationSec;
       restoring = false;
       // O que acabou de ser carregado já está em disco: só mudanças a partir daqui gravam.
       lastSaved = fingerprint(buildProjectFile());

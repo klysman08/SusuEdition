@@ -128,7 +128,14 @@ export interface BeatSyncSettings {
   preset: BeatSyncPreset;
   /** Quanto a duração de cada mídia pode variar para alcançar uma batida (0..1). */
   flexibility: number;
+  /** Batidas por mídia. Ausente = automático, pela duração padrão de fotos e vídeos. */
+  every?: BeatsPerItem;
+  /** Correção do tempo 1: quantas batidas adiante do detectado o compasso começa (0..3). */
+  barShift?: number;
 }
+
+export const BEATS_PER_ITEM = [1, 2, 4, 8] as const;
+export type BeatsPerItem = (typeof BEATS_PER_ITEM)[number];
 
 /** Batida com o contexto musical calculado por `analyzeRhythm`. */
 export interface RhythmBeat extends Beat {
@@ -136,6 +143,8 @@ export interface RhythmBeat extends Beat {
   energy?: number;
   /** Confiança 0..1 de que abre um compasso (0 = não abre). */
   bar?: number;
+  /** Peso no compasso 0..1: tempo 1 > tempo 3 > tempos 2 e 4. */
+  meter?: number;
   /** Mudança de seção 0..1 (refrão, drop, pausa). */
   boundary?: number;
   /** Marcador colocado à mão pelo usuário. */
@@ -199,7 +208,7 @@ export interface TimelineResult {
   audio: AudioPlan | null;
   warnings: TimelineWarning[];
   /** Presente quando a sincronia com batidas foi aplicada. */
-  beatSync?: { snapped: number; cuts: number };
+  beatSync?: { snapped: number; cuts: number; bars: number };
 }
 
 export interface BuildTimelineInput {

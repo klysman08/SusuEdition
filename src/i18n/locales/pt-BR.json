@@ -192,7 +192,9 @@
     "summaryPhotos_one": "{{count}} foto",
     "summaryPhotos_other": "{{count}} fotos",
     "onlyPhotos": "A colagem aceita apenas fotos",
-    "missing": "Arquivo não encontrado"
+    "missing": "Arquivo não encontrado",
+    "emptyTouch": "Escolha na galeria quantas quiser: centenas de uma vez funcionam bem.",
+    "emptyTouchPhotos": "Escolha na galeria de 2 a dezenas de fotos."
   },
   "music": {
     "emptyTitle": "Escolha a música do vídeo",
@@ -320,7 +322,7 @@
     "beatSyncTitle": "Sincronizar com as batidas",
     "beatSyncHint": "Os cortes caem nas batidas da música. Escolha como o vídeo deve acompanhar a faixa.",
     "beatSync": "Cortar nas batidas",
-    "beatSyncStats": "{{snapped}} de {{cuts}} cortes alinhados às batidas · {{bpm}} BPM",
+    "beatSyncStats": "{{snapped}} de {{cuts}} cortes na batida, {{bars}} no início de um compasso · {{bpm}} BPM",
     "beatSyncNoMusic": "Adicione uma música para cortar nas batidas.",
     "beatSyncNoBeats": "Nenhuma batida detectada nesta música.",
     "chooseMusic": "Escolher música",
@@ -333,7 +335,7 @@
     },
     "presetHint": {
       "dynamic": "Rápido nas partes intensas, calmo nas suaves.",
-      "steady": "Ritmo uniforme, batida mais próxima.",
+      "steady": "Cada mídia dura o mesmo número de batidas.",
       "bars": "Corta no início de cada compasso.",
       "accents": "Persegue as batidas mais fortes."
     },
@@ -358,7 +360,21 @@
     "soundPreview": "Ouvir o efeito",
     "sfxVolume": "Volume dos efeitos sonoros",
     "sfxVolumeHint": "Escolha um efeito sonoro em Ritmo › Transição para ouvir.",
-    "motionOnVideos": "Aplicar também aos vídeos"
+    "motionOnVideos": "Aplicar também aos vídeos",
+    "every": "Trocar a cada",
+    "everyAuto": "Auto",
+    "everyBeats_one": "{{count}} batida",
+    "everyBeats_other": "{{count}} batidas",
+    "everyAutoHint": "Automático: o número de batidas mais próximo do tempo por mídia.",
+    "everyFixed_one": "Cada mídia dura {{count}} batida, cerca de {{time}}.",
+    "everyFixed_other": "Cada mídia dura {{count}} batidas, cerca de {{time}}.",
+    "everyVaries_one": "Em média {{count}} batida, cerca de {{time}}: menos nas partes intensas, mais nas calmas.",
+    "everyVaries_other": "Em média {{count}} batidas, cerca de {{time}}: menos nas partes intensas, mais nas calmas.",
+    "barStart": "Início do compasso",
+    "barStartHint": "Mude se os cortes caem na batida errada.",
+    "barStartDetected": "Batida detectada",
+    "barStartLater_one": "{{count}} batida depois",
+    "barStartLater_other": "{{count}} batidas depois"
   },
   "preview": {
     "title": "Prévia",
@@ -388,7 +404,7 @@
     "volume": "Volume",
     "reset": "Restaurar padrões",
     "excluded": "Esta mídia não está no vídeo atual (sem tempo disponível).",
-    "trim": "Recortar trecho",
+    "trim": "Aparar trecho",
     "motion": "Movimento",
     "look": "Filtro",
     "transition": "Transição de entrada",
@@ -401,8 +417,9 @@
       "duplicate": "Esse arquivo já está no projeto.",
       "error": "Não foi possível ler esse arquivo"
     },
-    "crop": "Cortar",
-    "sound": "Som de entrada"
+    "crop": "Recortar",
+    "sound": "Som de entrada",
+    "allSettings": "Ajustes desta mídia"
   },
   "motion": {
     "none": "Nenhum",
@@ -433,17 +450,28 @@
     "duration": "Duração",
     "unlock": "Duração manual — toque para voltar à automática",
     "automatic": "Duração automática",
-    "trim": "Recortar",
+    "trim": "Aparar",
     "adjust": "Mais ajustes",
     "remove": "Remover do vídeo",
     "deselect": "Fechar",
     "split": "Dividir no cursor (S)",
     "addMarker": "Pôr um marcador aqui na música (M)",
     "removeMarker": "Tirar este marcador (M)",
-    "crop": "Cortar a imagem"
+    "crop": "Recortar a imagem",
+    "bar": {
+      "split": "Dividir",
+      "crop": "Recortar",
+      "adjust": "Ajustes",
+      "earlier": "Antes",
+      "later": "Depois",
+      "remove": "Remover",
+      "auto": "Automática",
+      "manual": "Manual"
+    },
+    "musicLoading": "Analisando a música…"
   },
   "trim": {
-    "title": "Recortar vídeo",
+    "title": "Aparar vídeo",
     "start": "Início",
     "end": "Fim",
     "length": "Trecho usado",
@@ -456,9 +484,9 @@
     "apply": "Aplicar"
   },
   "crop": {
-    "title": "Cortar mídia",
-    "area": "Área do corte. As setas movem; Shift + setas mudam o tamanho.",
-    "ratio": "Proporção do corte",
+    "title": "Recortar mídia",
+    "area": "Área do recorte. As setas movem; Shift + setas mudam o tamanho.",
+    "ratio": "Proporção do recorte",
     "free": "Livre",
     "frame": "Quadro {{aspect}}",
     "hint": "Arraste as alças para escolher a parte que aparece. Vale na prévia e na exportação.",
@@ -562,7 +590,7 @@
     "fps": "Quadros por segundo",
     "resolution": "Resolução",
     "duration": "Duração",
-    "estimatedSize": "Tamanho (máximo)",
+    "estimatedSize": "Tamanho estimado",
     "destination": "Destino",
     "destinationPick": "Você escolhe onde salvar",
     "askDestination": "Perguntar onde salvar",
@@ -586,7 +614,12 @@
     "errorTitle": "Não foi possível exportar",
     "retry": "Tentar de novo",
     "fallback": "Este dispositivo não codifica nessa qualidade — exportado em {{width}}×{{height}}.",
-    "hint4k": "4K exige um encoder de hardware compatível; se não houver, o app usa 1080p automaticamente."
+    "hint4k": "4K exige um encoder de hardware compatível; se não houver, o app usa 1080p automaticamente.",
+    "destinationGallery": "Galeria, na pasta SusuEdition",
+    "destinationDownload": "Downloads do navegador",
+    "canLeave": "Pode usar outros apps ou apagar a tela: a exportação continua e você recebe um aviso no fim.",
+    "share": "Compartilhar",
+    "shareFailed": "Não foi possível compartilhar o arquivo"
   },
   "collage": {
     "emptyPreview": "Adicione fotos para ver a colagem.",
@@ -668,16 +701,16 @@
     "rotateRight": "Girar à direita",
     "flipH": "Espelhar",
     "flipV": "Virar de cabeça",
-    "crop": "Cortar",
-    "cropEdit": "Ajustar corte",
-    "cropTitle": "Cortar foto",
+    "crop": "Recortar",
+    "cropEdit": "Ajustar recorte",
+    "cropTitle": "Recortar foto",
     "cropHint": "Arraste as alças para escolher a parte que aparece. Girar e espelhar também ficam aqui.",
     "cropReset": "Foto original",
     "bringFront": "Trazer para frente",
     "sendBack": "Enviar para trás",
     "photoEmpty": "Toque numa foto da colagem para editá-la.",
     "resetPhoto": "Original",
-    "transformTitle": "Girar, espelhar e cortar",
+    "transformTitle": "Girar, espelhar e recortar",
     "transformDescription": "Vale só para esta foto, na prévia e no export.",
     "placementTitle": "Posição",
     "photoFilterTitle": "Efeito desta foto",
@@ -722,7 +755,12 @@
     "letterbox": "Barras de cinema",
     "beatPulse": "Pulsar na batida",
     "beatPulseHint": "A imagem dá um leve salto de zoom a cada batida da música.",
-    "beatPulseNoMusic": "Precisa de uma música com batidas detectadas."
+    "beatPulseNoMusic": "Precisa de uma música com batidas detectadas.",
+    "beatFlash": "Clarão na batida",
+    "beatFlashHint": "Um clarão curto nas batidas, com um intervalo seguro entre um e outro.",
+    "chroma": "Cores separadas",
+    "chromaHint": "Vermelho e azul se afastam perto das bordas, mais forte na batida.",
+    "grain": "Grão de filme"
   },
   "audioExtract": {
     "title": "Extrair áudio dos vídeos",
@@ -763,7 +801,7 @@
     "create": "Criar vídeo com este template",
     "applyToCurrent": "Aplicar em “{{name}}”",
     "applied": "Template {{name}} aplicado",
-    "appliedHint": "Ctrl+Z desfaz. Os ajustes de cada mídia foram mantidos.",
+    "appliedHint": "Os ajustes de cada mídia foram mantidos.",
     "error": "Não foi possível aplicar o template",
     "change": "Trocar de template",
     "feature": {
@@ -897,5 +935,14 @@
       "typewriter": "Digitar"
     },
     "laneLabel": "Textos na faixa do tempo"
+  },
+  "leftover": {
+    "message_one": "{{count}} mídia ficou fora do vídeo",
+    "message_other": "{{count}} mídias ficaram fora do vídeo",
+    "action": "Incluir todas",
+    "dismiss": "Dispensar aviso",
+    "done_one": "A mídia entrou no vídeo",
+    "done_other": "As {{count}} mídias estão no vídeo",
+    "doneHint": "{{time}} no total, cerca de {{each}} s cada"
   }
 }

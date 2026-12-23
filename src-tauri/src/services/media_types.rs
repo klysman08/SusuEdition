@@ -68,11 +68,19 @@ pub enum ProcessEvent {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct AudioAnalysis {
+    /// Versão do algoritmo; análises antigas no cache são refeitas.
+    #[serde(default)]
+    pub version: u32,
     pub duration_sec: f64,
     pub source_rate: u32,
     pub channels: usize,
     /// Picos normalizados 0..1 para desenhar a waveform.
     pub peaks: Vec<f32>,
     pub bpm: Option<f64>,
+    pub beats_per_bar: u8,
     pub beats: Vec<super::beat::Beat>,
+}
+
+impl AudioAnalysis {
+    pub const VERSION: u32 = 2;
 }

@@ -7,7 +7,7 @@ use tauri::{AppHandle, Runtime, State};
 use crate::error::{AppError, AppResult};
 use crate::services::cache::MediaCache;
 use crate::services::jobs;
-use crate::services::media_types::{AudioAnalysis, MediaMeta, ProcessEvent, RegisteredMedia};
+use crate::services::media_types::{MediaMeta, ProcessEvent, RegisteredMedia};
 use crate::services::registry::MediaRegistry;
 
 #[derive(Debug, Serialize)]
@@ -95,16 +95,6 @@ pub fn media_put_converted(
     let (path, mime) = cache.put_converted(&id, &ext, &bytes)?;
     registry.attach_converted(&id, path, mime)?;
     Ok(mime.to_string())
-}
-
-/// Grava a análise de áudio feita pelo WebView (vídeo cujo áudio o Symphonia não lê).
-#[tauri::command]
-pub fn audio_cache_put(
-    cache: State<'_, MediaCache>,
-    id: String,
-    analysis: AudioAnalysis,
-) -> AppResult<()> {
-    cache.put_audio(&id, &analysis)
 }
 
 /// Grava no cache o thumbnail gerado pelo WebView (vídeos).

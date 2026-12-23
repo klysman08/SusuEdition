@@ -141,8 +141,9 @@ export function createWebBackend(): MediaBackend {
 
     storeConverted,
 
-    async cacheAudioAnalysis() {
-      // Sem cache persistente no navegador.
+    async analyzePcm(id) {
+      // No navegador a análise já usa o decodificador do WebView.
+      return this.analyzeAudio(id);
     },
 
     async processImages(ids, onEvent) {

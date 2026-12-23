@@ -1,14 +1,34 @@
 import {
+  analyzeRhythm,
   buildTimeline,
+  mergeMarkers,
   type ClipOverrides,
   type TimelineItem,
   type TimelineResult,
   type TimelineSettings,
 } from "@/engine/timeline";
 import type { LibraryItem } from "@/features/media-library";
-import type { Selection } from "@/engine/audio";
+import type { AudioAnalysis, Selection } from "@/engine/audio";
 import type { AudioPlan, RhythmBeat } from "@/engine/timeline";
 import type { Beat } from "@/engine/types";
+
+const NO_BEATS: readonly RhythmBeat[] = [];
+
+/**
+ * Batidas da música (tempo do arquivo) com energia, compassos e mudanças de seção.
+ * Marcadores manuais entram como as batidas mais fortes e valem mesmo sem batidas
+ * detectadas.
+ */
+export function musicRhythm(
+  analysis: AudioAnalysis | null,
+  markers: readonly number[] = [],
+  barShift = 0,
+): readonly RhythmBeat[] {
+  if (!analysis) return NO_BEATS;
+  const { beats, peaks, durationSec, beatsPerBar } = analysis;
+  const detected = analyzeRhythm(beats, { peaks, durationSec, beatsPerBar, barShift });
+  return markers.length > 0 ? mergeMarkers(detected, markers) : detected;
+}
 
 /**
  * Batidas da música em tempo de timeline (0 = início do vídeo), só as que caem dentro

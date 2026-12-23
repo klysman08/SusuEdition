@@ -8,7 +8,17 @@ export interface RhythmOptions {
   durationSec?: number;
   /** Batidas por compasso (4/4 por padrão). */
   beatsPerBar?: number;
+  /** Correção manual do tempo 1, em batidas. */
+  barShift?: number;
 }
+
+/** Peso de cada tempo do compasso para receber um corte. */
+function meterWeight(position: number, perBar: number): number {
+  if (position === 0) return 1;
+  return perBar % 2 === 0 && position === perBar / 2 ? 0.5 : 0.15;
+}
+
+const mod = (a: number, n: number) => ((a % n) + n) % n;
 
 /** Janela (em batidas) usada para suavizar a energia e medir mudanças de seção. */
 const SMOOTH_HALF = 4;
@@ -18,6 +28,28 @@ const SECTION_MIN = 0.18;
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
+
+/** Tempos por compasso de batidas já analisadas (3 ou 4; sem essa informação, 4). */
+export function barLength(beats: readonly Beat[]): number {
+  let top = -1;
+  for (const b of beats) if (b.position !== undefined && b.position > top) top = b.position;
+  return top === 2 ? 3 : 4;
+}
+
+/**
+ * Posição de cada batida na contagem da música. Uma batida que falta (o rastreador pulou
+ * ou um marcador tomou o lugar) conta mesmo assim; marcadores manuais não têm posição.
+ */
+export function beatIndexes(beats: readonly RhythmBeat[], period: number): number[] {
+  let at = 0;
+  let last: number | null = null;
+  return beats.map((b) => {
+    if (b.manual) return NaN;
+    if (last !== null) at += Math.max(1, Math.round((b.timeSec - last) / period));
+    last = b.timeSec;
+    return at;
+  });
+}
 
 export function medianInterval(beats: readonly Beat[]): number {
   if (beats.length < 2) return 0.5;
@@ -64,6 +96,7 @@ export function mergeMarkers(beats: readonly RhythmBeat[], markers: readonly num
     strength: 1,
     energy: energyNear(m),
     bar: 1,
+    meter: 1,
     boundary: 1,
     manual: true,
   }));
@@ -80,11 +113,30 @@ export function mergeMarkers(beats: readonly RhythmBeat[], markers: readonly num
  * - `boundary` (0..1): mudança de seção (entrada do refrão, drop, pausa) — picos da
  *   diferença de energia entre as 8 batidas seguintes e as 8 anteriores.
  *
+ * A análise nativa (`beat.rs`) já traz tudo isso, medido no som de cada batida; o cálculo
+ * daqui, só com o volume e a força, fica para quando ela não existe (navegador).
+ *
  * Função pura e determinística; O(batidas).
  */
 export function analyzeRhythm(beats: readonly Beat[], opts: RhythmOptions = {}): RhythmBeat[] {
   const n = beats.length;
   if (n === 0) return [];
+  const perBar = Math.max(2, Math.round(opts.beatsPerBar ?? 4));
+  const shift = opts.barShift ?? 0;
+  if (beats[0]!.position !== undefined) {
+    // A mudança de seção acompanha o tempo 1 corrigido (o caminho mais curto até ele).
+    const move = mod(shift, perBar) > perBar / 2 ? mod(shift, perBar) - perBar : mod(shift, perBar);
+    return beats.map((b, i): RhythmBeat => {
+      const position = mod((b.position ?? 0) - shift, perBar);
+      return {
+        ...b,
+        position,
+        bar: position === 0 ? 1 : 0,
+        meter: meterWeight(position, perBar),
+        boundary: beats[i - move]?.boundary ?? 0,
+      };
+    });
+  }
   const period = medianInterval(beats);
   const { peaks, durationSec } = opts;
 
@@ -107,7 +159,6 @@ export function analyzeRhythm(beats: readonly Beat[], opts: RhythmOptions = {}):
   const energy = smooth.map((v) => (flat ? 0.5 : clamp01((v - lo) / (hi - lo))));
 
   // 3. Compassos: fase com maior soma de forças.
-  const perBar = Math.max(2, Math.round(opts.beatsPerBar ?? 4));
   const sums = new Array<number>(perBar).fill(0);
   beats.forEach((b, i) => (sums[i % perBar]! += b.strength));
   let phase = 0;
@@ -115,7 +166,9 @@ export function analyzeRhythm(beats: readonly Beat[], opts: RhythmOptions = {}):
   const avg = sums.reduce((a, b) => a + b, 0) / perBar;
   // Sem acento claro ainda marcamos compassos (com pouca confiança): cortar a cada 4
   // batidas continua soando regular.
-  const barConfidence = n >= perBar * 2 && avg > 0 ? Math.min(1, Math.max(0.35, (sums[phase]! / avg - 1) / 0.3)) : 0.35;
+  const top = sums[phase]!;
+  phase = mod(phase + shift, perBar);
+  const barConfidence = n >= perBar * 2 && avg > 0 ? Math.min(1, Math.max(0.35, (top / avg - 1) / 0.3)) : 0.35;
 
   // 4. Mudanças de seção.
   const novelty = energy.map((_, i) =>
@@ -148,7 +201,9 @@ export function analyzeRhythm(beats: readonly Beat[], opts: RhythmOptions = {}):
     timeSec: b.timeSec,
     strength: b.strength,
     energy: round3(energy[i]!),
+    position: mod(i - phase, perBar),
     bar: i % perBar === phase ? round3(barConfidence) : 0,
+    meter: round3(meterWeight(mod(i - phase, perBar), perBar) * (0.4 + 0.6 * barConfidence)),
     boundary: round3(boundary[i]!),
   }));
 }

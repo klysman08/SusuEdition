@@ -66,4 +66,10 @@ export interface Beat {
   timeSec: number;
   /** Força normalizada 0..1 (downbeats/onsets fortes ≈ 1). */
   strength: number;
+  /** Só na análise nativa: intensidade da música neste ponto, 0..1. */
+  energy?: number;
+  /** Só na análise nativa: tempo do compasso (0 = tempo 1). */
+  position?: number;
+  /** Só na análise nativa: mudança de seção 0..1 (refrão, drop, pausa). */
+  boundary?: number;
 }

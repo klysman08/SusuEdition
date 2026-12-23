@@ -15,7 +15,11 @@ export const videoMusicStore = createMusicStore();
 /** Formato, tempos, volumes e ajustes por mídia. */
 export const videoProjectStore = createVideoProjectStore();
 
-// Os marcadores manuais são tempos da música: trocar de música os invalida.
+// Marcadores manuais e a correção do tempo 1 pertencem à música: trocar de música os invalida.
 videoMusicStore.subscribe((s, p) => {
-  if (p.track && s.track && s.track.id !== p.track.id) videoProjectStore.getState().clearMarkers();
+  if (!p.track || !s.track || s.track.id === p.track.id) return;
+  const project = videoProjectStore.getState();
+  project.clearMarkers();
+  const { beatSync } = project.timeline;
+  if (beatSync.barShift) project.patchTimeline({ beatSync: { ...beatSync, barShift: undefined } });
 });

@@ -68,8 +68,11 @@ export interface MediaBackend {
    * o leitor nativo não abre). Daí em diante a mídia é lida e servida por essa cópia.
    */
   storeConverted(id: string, data: Blob, ext: ConvertedExt): Promise<void>;
-  /** Grava a análise de áudio feita no WebView (para não refazê-la). */
-  cacheAudioAnalysis(id: string, analysis: AudioAnalysis): Promise<void>;
+  /**
+   * Analisa um áudio que só o WebView decodifica (mono a 11.025 Hz) e guarda o resultado
+   * no cache, para a próxima vez que o arquivo for usado como música.
+   */
+  analyzePcm(id: string, mono: { samples: Float32Array; sourceRate: number; channels: number }): Promise<AudioAnalysis>;
   /** Workers de vídeo recomendados para o dispositivo. */
   readonly videoProbeConcurrency: number;
 }

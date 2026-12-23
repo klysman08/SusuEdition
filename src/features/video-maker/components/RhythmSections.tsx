@@ -1,23 +1,13 @@
 import {
   Activity,
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
   AudioWaveform,
-  Ban,
   Check,
   Drum,
-  HeartPulse,
   Metronome,
-  RotateCcw,
-  RotateCw,
   Scissors,
   Shuffle,
   Volume2,
   Zap,
-  ZoomIn,
-  ZoomOut,
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
@@ -34,11 +24,13 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { SFX_KINDS, type SfxKind } from "@/engine/audio";
 import {
   BEAT_SYNC_PRESETS,
+  BEATS_PER_ITEM,
   isTransitionKind,
   MOTION_KINDS,
   TRANSITION_CATEGORIES,
   TRANSITIONS,
   transitionsIn,
+  type BeatsPerItem,
   type BeatSyncPreset,
   type MotionKind,
   type TimelineResult,
@@ -51,7 +43,7 @@ import { cn } from "@/lib/utils";
 import { useProject } from "../hooks";
 import { playSfx } from "../preview/sfx-player";
 import { videoMusicStore, videoProjectStore } from "../store";
-import { sameKinds, TRANSITION_ICONS } from "./transition-ui";
+import { MOTION_ICONS, sameKinds, TRANSITION_ICONS } from "./transition-ui";
 
 const PRESETS: { id: BeatSyncPreset; icon: LucideIcon }[] = [
   { id: "dynamic", icon: AudioWaveform },
@@ -60,20 +52,6 @@ const PRESETS: { id: BeatSyncPreset; icon: LucideIcon }[] = [
   { id: "accents", icon: Zap },
 ];
 
-const MOTION_ICONS: Record<MotionKind | "auto", LucideIcon> = {
-  none: Ban,
-  auto: Shuffle,
-  zoomIn: ZoomIn,
-  zoomOut: ZoomOut,
-  panLeft: ArrowLeft,
-  panRight: ArrowRight,
-  panUp: ArrowUp,
-  panDown: ArrowDown,
-  punch: Zap,
-  pulse: HeartPulse,
-  tiltLeft: RotateCcw,
-  tiltRight: RotateCw,
-};
 /** "Nenhum" e "Auto" primeiro; depois cada movimento. */
 const PHOTO_MOTIONS: readonly (MotionKind | "auto")[] = ["none", "auto", ...MOTION_KINDS.filter((m) => m !== "none")];
 
@@ -87,6 +65,7 @@ export function BeatSyncSection({ timeline, onGoToMusic }: { timeline: TimelineR
   const selection = useStore(videoMusicStore, (s) => (s.status === "ready" ? s.selection : null));
   const bpm = useStore(videoMusicStore, (s) => s.analysis?.bpm ?? null);
   const beatCount = useStore(videoMusicStore, (s) => s.analysis?.beats.length ?? 0);
+  const perBar = useStore(videoMusicStore, (s) => s.analysis?.beatsPerBar ?? 4);
   const { patchTimeline } = videoProjectStore.getState();
   const sync = settings.beatSync;
   const canSync = !!selection && beatCount > 0;
@@ -152,6 +131,76 @@ export function BeatSyncSection({ timeline, onGoToMusic }: { timeline: TimelineR
             })}
           </div>
 
+          <div className="space-y-2">
+            <Label id="beats-per-item" className="text-sm font-normal">
+              {t("timing.every")}
+            </Label>
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              value={String(sync.every ?? "auto")}
+              disabled={!active}
+              onValueChange={(v) => {
+                if (!v) return;
+                const every = v === "auto" ? undefined : (Number(v) as BeatsPerItem);
+                patchTimeline({ beatSync: { ...sync, every } });
+              }}
+              aria-labelledby="beats-per-item"
+              className="w-full"
+            >
+              <ToggleGroupItem value="auto" className="flex-[1.6] px-2">
+                {t("timing.everyAuto")}
+              </ToggleGroupItem>
+              {BEATS_PER_ITEM.map((n) => (
+                <ToggleGroupItem
+                  key={n}
+                  value={String(n)}
+                  aria-label={t("timing.everyBeats", { count: n })}
+                  className="flex-1 px-1 tabular-nums"
+                >
+                  {n}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <p className="text-xs text-muted-foreground">
+              {sync.every
+                ? t(BEAT_SYNC_PRESETS[sync.preset].pacing > 0 ? "timing.everyVaries" : "timing.everyFixed", {
+                    count: sync.every,
+                    time: bpm ? secs((sync.every * 60) / bpm) : "—",
+                  })
+                : t("timing.everyAutoHint")}
+            </p>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <Label id="bar-shift" className="text-sm font-normal">
+                {t("timing.barStart")}
+              </Label>
+              <p className="mt-0.5 text-xs text-muted-foreground">{t("timing.barStartHint")}</p>
+            </div>
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              value={String(sync.barShift ?? 0)}
+              disabled={!active}
+              onValueChange={(v) => v && patchTimeline({ beatSync: { ...sync, barShift: Number(v) || undefined } })}
+              aria-labelledby="bar-shift"
+              className="shrink-0"
+            >
+              {Array.from({ length: perBar }, (_, n) => (
+                <ToggleGroupItem
+                  key={n}
+                  value={String(n)}
+                  aria-label={n === 0 ? t("timing.barStartDetected") : t("timing.barStartLater", { count: n })}
+                  className="px-2.5 tabular-nums"
+                >
+                  {n + 1}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+
           <div>
             <LabeledValue label={t("timing.flexibility")} value={pct(sync.flexibility)}>
               <Slider
@@ -173,6 +222,7 @@ export function BeatSyncSection({ timeline, onGoToMusic }: { timeline: TimelineR
               {t("timing.beatSyncStats", {
                 snapped: timeline.beatSync.snapped,
                 cuts: timeline.beatSync.cuts,
+                bars: timeline.beatSync.bars,
                 bpm: bpm !== null ? Math.round(bpm) : "—",
               })}
             </p>

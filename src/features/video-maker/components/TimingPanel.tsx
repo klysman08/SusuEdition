@@ -77,6 +77,12 @@ export function TimingPanel({ timeline, onGoToMusic }: { timeline: TimelineResul
   const settings = useProject((s) => s.timeline);
   const selection = useStore(videoMusicStore, (s) => (s.status === "ready" ? s.selection : null));
   const { patchTimeline } = videoProjectStore.getState();
+  /** Escolher os segundos vence um número fixo de batidas por mídia. */
+  const setItemSec = (patch: { photoDurationSec: number } | { videoDurationSec: number }) =>
+    patchTimeline({
+      ...patch,
+      ...(settings.beatSync.every ? { beatSync: { ...settings.beatSync, every: undefined } } : {}),
+    });
   const mode = settings.total.mode;
   const custom = settings.total.mode === "custom" ? settings.total.seconds : 30;
 
@@ -101,7 +107,7 @@ export function TimingPanel({ timeline, onGoToMusic }: { timeline: TimelineResul
               max={10}
               step={0.1}
               value={[settings.photoDurationSec]}
-              onValueChange={([v]) => v !== undefined && patchTimeline({ photoDurationSec: round1(v) })}
+              onValueChange={([v]) => v !== undefined && setItemSec({ photoDurationSec: round1(v) })}
               aria-label={t("timing.photo")}
             />
           </LabeledValue>
@@ -111,7 +117,7 @@ export function TimingPanel({ timeline, onGoToMusic }: { timeline: TimelineResul
               max={30}
               step={0.1}
               value={[settings.videoDurationSec]}
-              onValueChange={([v]) => v !== undefined && patchTimeline({ videoDurationSec: round1(v) })}
+              onValueChange={([v]) => v !== undefined && setItemSec({ videoDurationSec: round1(v) })}
               aria-label={t("timing.video")}
             />
           </LabeledValue>

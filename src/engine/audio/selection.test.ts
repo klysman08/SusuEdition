@@ -51,6 +51,12 @@ describe("defaultSelection", () => {
     expect(defaultSelection(200, beats)).toEqual({ inSec: 3.5, outSec: 63.5 });
   });
 
+  it("com os compassos conhecidos, começa e termina no tempo 1", () => {
+    const beats = beatsEvery(0.5, 1, 200).map((b, i) => ({ ...b, position: (i + 1) % 4 }));
+    // Tempo 1 em 2,5 s, 4,5 s…; 62,5 s é o tempo 1 a 60 s dali.
+    expect(defaultSelection(200, beats)).toEqual({ inSec: 2.5, outSec: 62.5 });
+  });
+
   it("músicas curtas usam a faixa inteira", () => {
     expect(defaultSelection(42, [])).toEqual({ inSec: 0, outSec: 42 });
   });
